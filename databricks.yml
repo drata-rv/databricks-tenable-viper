@@ -3,7 +3,7 @@ bundle:
 
 variables:
   secret_scope:
-    default: vipr-drata-test
+    default: example-secret-scope
   warehouse_id:
     default: ""
   findings_table:
