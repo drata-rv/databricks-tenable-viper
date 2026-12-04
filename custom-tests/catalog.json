@@ -40,7 +40,7 @@
         }
       ]
     },
-    "note": "Only this test checks freshness; the others score the records as delivered."
+    "note": "Only this test checks freshness. The others skip records older than 2 days, so a stopped sync leaves them with no results and fails only this one."
   },
   {
     "id": "critical-addressed",
@@ -74,6 +74,11 @@
             "fact": "severity",
             "operator": "equal",
             "value": "critical"
+          },
+          {
+            "fact": "generatedAt",
+            "operator": "withinLastDays",
+            "value": 2
           }
         ]
       }
@@ -125,6 +130,11 @@
             "fact": "severity",
             "operator": "equal",
             "value": "high"
+          },
+          {
+            "fact": "generatedAt",
+            "operator": "withinLastDays",
+            "value": 2
           }
         ]
       }
@@ -175,6 +185,11 @@
               "medium",
               "low"
             ]
+          },
+          {
+            "fact": "generatedAt",
+            "operator": "withinLastDays",
+            "value": 2
           }
         ]
       }
@@ -225,6 +240,11 @@
               "critical",
               "high"
             ]
+          },
+          {
+            "fact": "generatedAt",
+            "operator": "withinLastDays",
+            "value": 2
           }
         ]
       }
@@ -263,6 +283,11 @@
             "fact": "recordType",
             "operator": "equal",
             "value": "assetPartition"
+          },
+          {
+            "fact": "generatedAt",
+            "operator": "withinLastDays",
+            "value": 2
           }
         ]
       }
@@ -279,10 +304,10 @@
     "note": "The stale window is SCAN_STALE_DAYS (default 7). Assets with no last-seen date are not counted."
   },
   {
-    "id": "critical-high-sla-items",
-    "name": "Vipr Critical and High Findings Within SLA (Item Level)",
-    "editor": "Advanced",
-    "description": "No open critical or high finding is past its SLA date, checked finding by finding. Ignored findings are not submitted.",
+    "id": "finding-within-sla",
+    "name": "Vipr Open Findings Within SLA",
+    "editor": "Builder",
+    "description": "Every open finding in scope is within its SLA date. A failing result is one finding and names it and its host.",
     "controls": [
       {
         "id": "DCF-18",
@@ -291,6 +316,10 @@
       {
         "id": "DCF-160",
         "name": "Service Level Agreements (SLAs) for Security"
+      },
+      {
+        "id": "DCF-456",
+        "name": "Vulnerabilities Identified and Resolved"
       }
     ],
     "filter": {
@@ -300,15 +329,12 @@
           {
             "fact": "recordType",
             "operator": "equal",
-            "value": "findingPartition"
+            "value": "finding"
           },
           {
-            "fact": "severity",
-            "operator": "in",
-            "value": [
-              "critical",
-              "high"
-            ]
+            "fact": "generatedAt",
+            "operator": "withinLastDays",
+            "value": 2
           }
         ]
       }
@@ -316,31 +342,62 @@
     "condition": {
       "all": [
         {
-          "fact": "findings",
-          "operator": "none",
-          "value": {
-            "all": [
-              {
-                "fact": "open",
-                "operator": "equal",
-                "value": true
-              },
-              {
-                "fact": "slaBreached",
-                "operator": "equal",
-                "value": true
-              }
-            ]
-          }
+          "fact": "slaBreached",
+          "operator": "equal",
+          "value": false
         }
       ]
-    }
+    },
+    "note": "Scope is ITEM_SEVERITIES (critical and high by default). An undetermined SLA fails."
   },
   {
-    "id": "critical-open-age",
-    "name": "Vipr Open Critical Findings Not Older Than 30 Days",
-    "editor": "Advanced",
-    "description": "No open critical finding was first seen more than 30 days ago. Ignored findings are not submitted.",
+    "id": "finding-ticketed",
+    "name": "Vipr Open Findings Are Ticketed",
+    "editor": "Builder",
+    "description": "Every open finding in scope has a ticket. A failing result is one finding and names it and its host.",
+    "controls": [
+      {
+        "id": "DCF-18",
+        "name": "Vulnerability Scans"
+      },
+      {
+        "id": "DCF-315",
+        "name": "Management of Security Vulnerabilities"
+      }
+    ],
+    "filter": {
+      "mode": "inclusion",
+      "evaluator": {
+        "all": [
+          {
+            "fact": "recordType",
+            "operator": "equal",
+            "value": "finding"
+          },
+          {
+            "fact": "generatedAt",
+            "operator": "withinLastDays",
+            "value": 2
+          }
+        ]
+      }
+    },
+    "condition": {
+      "all": [
+        {
+          "fact": "missingTicket",
+          "operator": "equal",
+          "value": false
+        }
+      ]
+    },
+    "note": "An undetermined ticket state fails."
+  },
+  {
+    "id": "finding-age",
+    "name": "Vipr Open Findings Not Older Than 30 Days",
+    "editor": "Builder",
+    "description": "No open finding in scope was first seen more than 30 days ago. A failing result is one finding and names it and its host.",
     "controls": [
       {
         "id": "DCF-160",
@@ -358,12 +415,12 @@
           {
             "fact": "recordType",
             "operator": "equal",
-            "value": "findingPartition"
+            "value": "finding"
           },
           {
-            "fact": "severity",
-            "operator": "equal",
-            "value": "critical"
+            "fact": "generatedAt",
+            "operator": "withinLastDays",
+            "value": 2
           }
         ]
       }
@@ -371,26 +428,90 @@
     "condition": {
       "all": [
         {
-          "fact": "findings",
-          "operator": "none",
-          "value": {
-            "all": [
-              {
-                "fact": "open",
-                "operator": "equal",
-                "value": true
-              },
-              {
-                "fact": "firstSeen",
-                "operator": "olderThanDays",
-                "value": 30
-              }
-            ]
-          }
+          "fact": "firstSeen",
+          "operator": "withinLastDays",
+          "value": 30
         }
       ]
     },
     "note": "The 30-day window is a placeholder; set the day count to the policy window."
+  },
+  {
+    "id": "host-seen-recently",
+    "name": "Vipr Hosts Seen Recently",
+    "editor": "Builder",
+    "description": "Every host that needs attention was seen within the stale window. A failing result is one host and names it.",
+    "controls": [
+      {
+        "id": "DCF-18",
+        "name": "Vulnerability Scans"
+      }
+    ],
+    "filter": {
+      "mode": "inclusion",
+      "evaluator": {
+        "all": [
+          {
+            "fact": "recordType",
+            "operator": "equal",
+            "value": "asset"
+          },
+          {
+            "fact": "generatedAt",
+            "operator": "withinLastDays",
+            "value": 2
+          }
+        ]
+      }
+    },
+    "condition": {
+      "all": [
+        {
+          "fact": "viprLastSeenStale",
+          "operator": "equal",
+          "value": false
+        }
+      ]
+    },
+    "note": "Hosts are included when stale, inactive or holding an open finding in scope. The window is SCAN_STALE_DAYS."
+  },
+  {
+    "id": "host-active",
+    "name": "Vipr Hosts Are Active",
+    "editor": "Builder",
+    "description": "Every host that needs attention is marked active in Vipr. A failing result is one host and names it.",
+    "controls": [
+      {
+        "id": "DCF-18",
+        "name": "Vulnerability Scans"
+      }
+    ],
+    "filter": {
+      "mode": "inclusion",
+      "evaluator": {
+        "all": [
+          {
+            "fact": "recordType",
+            "operator": "equal",
+            "value": "asset"
+          },
+          {
+            "fact": "generatedAt",
+            "operator": "withinLastDays",
+            "value": 2
+          }
+        ]
+      }
+    },
+    "condition": {
+      "all": [
+        {
+          "fact": "isActive",
+          "operator": "equal",
+          "value": true
+        }
+      ]
+    }
   },
   {
     "id": "ignored-source-recorded",

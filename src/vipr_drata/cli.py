@@ -13,8 +13,9 @@ from .db.queries import is_true
 from .db.secrets import ConfigError
 from .etl.extract import active_specs, extract_all, merge
 from .etl.local import load_local_tables
-from .batching import (DEFAULT_ASSET_PARTITIONS, MAX_PARTITIONS, MAX_RECORD_BYTES_LIMIT, source_as_of, build_records,
-                       parse_finding_partitions, size_of)
+from .batching import (DEFAULT_ASSET_PARTITIONS, DEFAULT_MAX_ITEM_RECORDS, MAX_ITEM_RECORDS_LIMIT, MAX_PARTITIONS,
+                       MAX_RECORD_BYTES_LIMIT, source_as_of, build_records, parse_finding_partitions,
+                       parse_item_severities, size_of)
 from .etl.sample_data import write_scale_data, write_sample_data
 from . import __version__, log
 from .profile import build_profile, summary
@@ -100,6 +101,10 @@ def build_parser():
     p.add_argument("--finding-partitions", default=os.getenv("FINDING_PARTITIONS", ""), help="JSON minimum partitions per severity")
     p.add_argument("--asset-partitions", type=int, default=_env_number("ASSET_PARTITIONS", DEFAULT_ASSET_PARTITIONS, int),
                    help="minimum asset partitions")
+    p.add_argument("--item-severities", default=os.getenv("ITEM_SEVERITIES", ""),
+                   help="comma-separated severities that get one record per open finding (default critical,high)")
+    p.add_argument("--max-item-records", type=int, default=_env_number("MAX_ITEM_RECORDS", DEFAULT_MAX_ITEM_RECORDS, int),
+                   help="cap on per-finding and per-asset records, 0 disables them")
     p.add_argument("--closed-lookback-days", type=int, default=_env_number("CLOSED_LOOKBACK_DAYS", 90, int),
                    help="omit closed findings older than this")
     p.add_argument("--max-source-age-days", type=int, default=_env_number("MAX_SOURCE_AGE_DAYS", 3, int),
@@ -168,10 +173,12 @@ def _main(argv):
     if push_mode not in ("upsert", "session"):
         p.error("invalid push mode %r (DRATA_PUSH_MODE): use upsert or session" % push_mode)
     finding_partitions = parse_finding_partitions(args.finding_partitions)
+    item_severities = parse_item_severities(args.item_severities)
     for name, ok, hint in (
             ("--asset-partitions", 1 <= args.asset_partitions <= MAX_PARTITIONS, "1-%d" % MAX_PARTITIONS),
             ("--closed-lookback-days", 1 <= args.closed_lookback_days <= 36500, "1-36500"),
             ("--max-source-age-days", 0 <= args.max_source_age_days <= 36500, "0-36500"),
+            ("--max-item-records", 0 <= args.max_item_records <= MAX_ITEM_RECORDS_LIMIT, "0-%d" % MAX_ITEM_RECORDS_LIMIT),
             ("--max-record-bytes", 100_000 <= args.max_record_bytes <= MAX_RECORD_BYTES_LIMIT, "100000-%d" % MAX_RECORD_BYTES_LIMIT),
             ("--min-findings", 0 <= args.min_findings <= 10**9, "0-1000000000"),
             ("--min-assets", 0 <= args.min_assets <= 10**9, "0-1000000000"),
@@ -246,7 +253,7 @@ def _main(argv):
         findings, scans, now=now, finding_partitions=finding_partitions, asset_partitions=args.asset_partitions,
         closed_lookback_days=args.closed_lookback_days, max_source_age_days=args.max_source_age_days,
         max_record_bytes=args.max_record_bytes, rejected=len(rejected), source_dates=source_dates,
-        auto_size=True)
+        auto_size=True, item_severities=item_severities, max_item_records=args.max_item_records)
 
     log.info("records", "built", records=len(records), output=os.path.join(args.output_dir, "records.json"))
     _dump(os.path.join(args.output_dir, "records.json"), records, indent=None)
@@ -263,6 +270,11 @@ def _main(argv):
         log.warn("transform", "rejected.sample", count=len(rejected), sample=["%s:%s" % (r["resource"], r["reason"]) for r in rejected[:5]])
     partition_counts = {r["severity"]: r["partitionCount"] for r in records if r["recordType"] == "findingPartition"}
     log.info("records", "partitions", **partition_counts, assets=records[0]["assetPartitionCount"])
+    item_counts = {k: sum(1 for r in records if r["recordType"] == k) for k in ("finding", "asset")}
+    log.info("records", "items", findings=item_counts["finding"], assets=item_counts["asset"], severities=",".join(item_severities))
+    if records[0]["findingRecordsOmittedCount"] or records[0]["assetRecordsOmittedCount"]:
+        log.warn("records", "items.capped", cap=args.max_item_records, findings_omitted=records[0]["findingRecordsOmittedCount"],
+                 assets_omitted=records[0]["assetRecordsOmittedCount"])
 
     # count what is actually submitted: an empty array makes every array test pass
     kept_findings, kept_assets = records[0]["findingCount"], records[0]["assetCount"]

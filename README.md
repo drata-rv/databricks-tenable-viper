@@ -12,8 +12,12 @@ A run submits batched records.
 | `vipr-ignores` | `ignoreSummary` | ignored findings by source: counts, `ignoreRules[]`, `manualIgnores[]` |
 | `vipr-findings-<severity>-NNN` | `findingPartition` | one severity, counts, `findings[]` |
 | `vipr-assets-NNN` | `assetPartition` | counts, `assets[]` |
+| `vipr-finding-<id>` | `finding` | one open finding, every field top-level; named `SILK-1234567 - High - host` |
+| `vipr-asset-<id>` | `asset` | one asset that is stale, inactive or holds an open finding in scope; named `host - type` |
 
 Severities: `critical high medium low info unknown`. NNN starts at 001. Items are assigned to a partition by a stable hash of their id. Empty partitions are still sent. Partition counts grow in powers of two to keep each record near half of `MAX_RECORD_BYTES`. Closed findings older than `CLOSED_LOOKBACK_DAYS` are omitted. Ignored findings are not sent as items; `vipr-ignores` counts them by source (automation rule or person), owner and rationale, lists each rule with its count, and lists manual ignores (up to 1000).
+
+`finding` records cover open findings of `ITEM_SEVERITIES` and `asset` records the assets that need attention, so a failing test result names the finding or host. Per-item records are capped at `MAX_ITEM_RECORDS`, most urgent first; the summary counts what was left out (`findingRecordsOmittedCount`, `assetRecordsOmittedCount`). Records of items that close are not deleted by `upsert`; tests ignore them through a `generatedAt` filter, and `--push-mode session` removes them.
 
 Every record carries `generatedAt`, `sourceAsOf`, `sourceAgeDays` and `sourceFresh`. Partition records carry scalar counts (`openSlaBreachedCount`, `openMissingTicketCount`, `staleAssetCount`) for the guided test builder; the arrays serve Advanced-editor tests.
 
@@ -51,6 +55,8 @@ Environment variables; blank means default. All reach the Databricks job.
 | `DRATA_PUSH_MODE` | `upsert` | `upsert` updates in place and never deletes; `session` replaces the dataset atomically |
 | `FINDING_PARTITIONS` | `{"critical":1,"high":2,"medium":4,"low":4,"info":1,"unknown":1}` | minimum partitions per severity, 1-256 |
 | `ASSET_PARTITIONS` | `4` | minimum asset partitions, 1-256 |
+| `ITEM_SEVERITIES` | `critical,high` | severities that get one record per open finding |
+| `MAX_ITEM_RECORDS` | `20000` | cap on per-finding and per-asset records, 0 disables them |
 | `MAX_RECORD_BYTES` | `4000000` | record size limit, 100000-4500000 |
 | `CLOSED_LOOKBACK_DAYS` | `90` | closed findings older than this are omitted |
 | `MAX_SOURCE_AGE_DAYS` | `3` | `sourceFresh` is false when the oldest source table is older |

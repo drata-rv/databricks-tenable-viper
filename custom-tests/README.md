@@ -13,53 +13,59 @@ Paste-ready tests for the Vipr custom connection, built in the Drata UI. Control
 
 The guided builder lists top-level facts only. Fields inside `findings[]` and `assets[]`, such as `isActive`, are not listed; test them in the Advanced editor with a nested rule (Drata keeps array items out of the guided builder by design).
 
-Each record is one result. A failing partition fails the test; records outside the filter are not scored.
+Each record is one result; records outside the filter are not scored. `finding` and `asset` records are one finding or host each, so a failing result names it and its fields (`displayId`, `assetName`, `slaDate`). Partition and summary records give the totals and pass when nothing fails. Every filter except the summary test's skips records whose `generatedAt` is older than 2 days, which hides records of items that have since closed.
 
 ## Facts
 
-Records: S scanSummary, I ignoreSummary, F findingPartition, A assetPartition.
+Records: S scanSummary, I ignoreSummary, FP findingPartition, AP assetPartition, F finding, A asset.
 
 | Fact | Type | Records |
 |---|---|---|
-| `id` | string | SIFA |
-| `recordType` | string | SIFA |
-| `displayName` | string | SIFA |
-| `severity` | string | F |
-| `generatedAt` | string | SIFA |
-| `sourceAsOf` | string | SIFA |
-| `sourceAgeDays` | number | SIFA |
-| `sourceFresh` | boolean | SIFA |
+| `id` | string | S, I, FP, AP, F, A |
+| `recordType` | string | S, I, FP, AP, F, A |
+| `displayName` | string | S, I, FP, AP, F, A |
+| `severity` | string | FP, F |
+| `generatedAt` | string | S, I, FP, AP, F, A |
+| `sourceAsOf` | string | S, I, FP, AP, F, A |
+| `sourceAgeDays` | number | S, I, FP, AP, F, A |
+| `sourceFresh` | boolean | S, I, FP, AP, F, A |
 | `findingsSourceAsOf` | string | S |
 | `assetsSourceAsOf` | string | S |
 | `tenableSourceAsOf` | string | S |
-| `partition` | number | FA |
-| `partitionCount` | number | FA |
-| `itemCount` | number | FA |
+| `partition` | number | FP, AP |
+| `partitionCount` | number | FP, AP |
+| `itemCount` | number | FP, AP |
 | `findingPartitionCount` | number | S |
 | `assetPartitionCount` | number | S |
 | `findingCount` | number | S |
-| `openFindingCount` | number | SF |
-| `openSlaBreachedCount` | number | SF |
-| `openSlaUnknownCount` | number | SF |
-| `openMissingTicketCount` | number | SF |
-| `openTicketUnknownCount` | number | SF |
+| `openFindingCount` | number | S, FP |
+| `openSlaBreachedCount` | number | S, FP |
+| `openSlaUnknownCount` | number | S, FP |
+| `openMissingTicketCount` | number | S, FP |
+| `openTicketUnknownCount` | number | S, FP |
 | `severityChangedCount` | number | S |
 | `closedFindingsExcludedCount` | number | S |
 | `ignoredFindingsExcludedCount` | number | S |
 | `rejectedCount` | number | S |
 | `assetCount` | number | S |
-| `inactiveAssetCount` | number | SA |
-| `staleAssetCount` | number | SA |
-| `tenableStaleAssetCount` | number | SA |
-| `tenableUnmatchedAssetCount` | number | SA |
+| `inactiveAssetCount` | number | S, AP |
+| `staleAssetCount` | number | S, AP |
+| `tenableStaleAssetCount` | number | S, AP |
+| `tenableUnmatchedAssetCount` | number | S, AP |
 | `ignoredCount` | number | I |
 | `ignoredByRuleCount` | number | I |
 | `ignoredManualCount` | number | I |
 | `ignoredWithoutSourceCount` | number | I |
 | `ignoredWithoutOwnerCount` | number | I |
 | `manualIgnoreWithoutRationaleCount` | number | I |
-| `findings` | array | F |
-| `assets` | array | A |
+| `viprId` | string | F, A |
+| `findingRecordsOmittedCount` | number | S |
+| `assetRecordsOmittedCount` | number | S |
+| `open` | boolean | F |
+| `cveCount` | number | F |
+| `viprLastSeenStale` | boolean | A |
+| `findings` | array | FP |
+| `assets` | array | AP |
 | `ignoreRules` | array | I |
 | `manualIgnores` | array | I |
 
@@ -150,7 +156,7 @@ Limits: 7 conditions and 70 lines per code block; conditions inside a nested arr
 - Controls: DCF-18 Vulnerability Scans; DCF-455 Quarterly Internal Vulnerability Scans
 - Editor: Builder
 - Description: Vipr vulnerability data was refreshed within the allowed age and the nightly sync ran in the last 2 days.
-- Note: Only this test checks freshness; the others score the records as delivered.
+- Note: Only this test checks freshness. The others skip records older than 2 days, so a stopped sync leaves them with no results and fails only this one.
 
 Filtering criteria, Inclusion:
 
@@ -180,7 +186,8 @@ Filtering criteria, Inclusion:
 ```json
 {"all":[
   {"fact":"recordType","operator":"equal","value":"findingPartition"},
-  {"fact":"severity","operator":"equal","value":"critical"}
+  {"fact":"severity","operator":"equal","value":"critical"},
+  {"fact":"generatedAt","operator":"withinLastDays","value":2}
 ]}
 ```
 
@@ -204,7 +211,8 @@ Filtering criteria, Inclusion:
 ```json
 {"all":[
   {"fact":"recordType","operator":"equal","value":"findingPartition"},
-  {"fact":"severity","operator":"equal","value":"high"}
+  {"fact":"severity","operator":"equal","value":"high"},
+  {"fact":"generatedAt","operator":"withinLastDays","value":2}
 ]}
 ```
 
@@ -228,7 +236,8 @@ Filtering criteria, Inclusion:
 ```json
 {"all":[
   {"fact":"recordType","operator":"equal","value":"findingPartition"},
-  {"fact":"severity","operator":"in","value":["medium","low"]}
+  {"fact":"severity","operator":"in","value":["medium","low"]},
+  {"fact":"generatedAt","operator":"withinLastDays","value":2}
 ]}
 ```
 
@@ -252,7 +261,8 @@ Filtering criteria, Inclusion:
 ```json
 {"all":[
   {"fact":"recordType","operator":"equal","value":"findingPartition"},
-  {"fact":"severity","operator":"in","value":["critical","high"]}
+  {"fact":"severity","operator":"in","value":["critical","high"]},
+  {"fact":"generatedAt","operator":"withinLastDays","value":2}
 ]}
 ```
 
@@ -276,7 +286,8 @@ Filtering criteria, Inclusion:
 
 ```json
 {"all":[
-  {"fact":"recordType","operator":"equal","value":"assetPartition"}
+  {"fact":"recordType","operator":"equal","value":"assetPartition"},
+  {"fact":"generatedAt","operator":"withinLastDays","value":2}
 ]}
 ```
 
@@ -288,18 +299,19 @@ Condition:
 ]}
 ```
 
-### 7. Vipr Critical and High Findings Within SLA (Item Level)
+### 7. Vipr Open Findings Within SLA
 
-- Controls: DCF-18 Vulnerability Scans; DCF-160 Service Level Agreements (SLAs) for Security
-- Editor: Advanced
-- Description: No open critical or high finding is past its SLA date, checked finding by finding. Ignored findings are not submitted.
+- Controls: DCF-18 Vulnerability Scans; DCF-160 Service Level Agreements (SLAs) for Security; DCF-456 Vulnerabilities Identified and Resolved
+- Editor: Builder
+- Description: Every open finding in scope is within its SLA date. A failing result is one finding and names it and its host.
+- Note: Scope is ITEM_SEVERITIES (critical and high by default). An undetermined SLA fails.
 
 Filtering criteria, Inclusion:
 
 ```json
 {"all":[
-  {"fact":"recordType","operator":"equal","value":"findingPartition"},
-  {"fact":"severity","operator":"in","value":["critical","high"]}
+  {"fact":"recordType","operator":"equal","value":"finding"},
+  {"fact":"generatedAt","operator":"withinLastDays","value":2}
 ]}
 ```
 
@@ -307,26 +319,47 @@ Condition:
 
 ```json
 {"all":[
-  {"fact":"findings","operator":"none","value":{"all":[
-    {"fact":"open","operator":"equal","value":true},
-    {"fact":"slaBreached","operator":"equal","value":true}
-  ]}}
+  {"fact":"slaBreached","operator":"equal","value":false}
 ]}
 ```
 
-### 8. Vipr Open Critical Findings Not Older Than 30 Days
+### 8. Vipr Open Findings Are Ticketed
+
+- Controls: DCF-18 Vulnerability Scans; DCF-315 Management of Security Vulnerabilities
+- Editor: Builder
+- Description: Every open finding in scope has a ticket. A failing result is one finding and names it and its host.
+- Note: An undetermined ticket state fails.
+
+Filtering criteria, Inclusion:
+
+```json
+{"all":[
+  {"fact":"recordType","operator":"equal","value":"finding"},
+  {"fact":"generatedAt","operator":"withinLastDays","value":2}
+]}
+```
+
+Condition:
+
+```json
+{"all":[
+  {"fact":"missingTicket","operator":"equal","value":false}
+]}
+```
+
+### 9. Vipr Open Findings Not Older Than 30 Days
 
 - Controls: DCF-160 Service Level Agreements (SLAs) for Security; DCF-456 Vulnerabilities Identified and Resolved
-- Editor: Advanced
-- Description: No open critical finding was first seen more than 30 days ago. Ignored findings are not submitted.
+- Editor: Builder
+- Description: No open finding in scope was first seen more than 30 days ago. A failing result is one finding and names it and its host.
 - Note: The 30-day window is a placeholder; set the day count to the policy window.
 
 Filtering criteria, Inclusion:
 
 ```json
 {"all":[
-  {"fact":"recordType","operator":"equal","value":"findingPartition"},
-  {"fact":"severity","operator":"equal","value":"critical"}
+  {"fact":"recordType","operator":"equal","value":"finding"},
+  {"fact":"generatedAt","operator":"withinLastDays","value":2}
 ]}
 ```
 
@@ -334,14 +367,58 @@ Condition:
 
 ```json
 {"all":[
-  {"fact":"findings","operator":"none","value":{"all":[
-    {"fact":"open","operator":"equal","value":true},
-    {"fact":"firstSeen","operator":"olderThanDays","value":30}
-  ]}}
+  {"fact":"firstSeen","operator":"withinLastDays","value":30}
 ]}
 ```
 
-### 9. Vipr Ignored Findings Have a Recorded Source
+### 10. Vipr Hosts Seen Recently
+
+- Controls: DCF-18 Vulnerability Scans
+- Editor: Builder
+- Description: Every host that needs attention was seen within the stale window. A failing result is one host and names it.
+- Note: Hosts are included when stale, inactive or holding an open finding in scope. The window is SCAN_STALE_DAYS.
+
+Filtering criteria, Inclusion:
+
+```json
+{"all":[
+  {"fact":"recordType","operator":"equal","value":"asset"},
+  {"fact":"generatedAt","operator":"withinLastDays","value":2}
+]}
+```
+
+Condition:
+
+```json
+{"all":[
+  {"fact":"viprLastSeenStale","operator":"equal","value":false}
+]}
+```
+
+### 11. Vipr Hosts Are Active
+
+- Controls: DCF-18 Vulnerability Scans
+- Editor: Builder
+- Description: Every host that needs attention is marked active in Vipr. A failing result is one host and names it.
+
+Filtering criteria, Inclusion:
+
+```json
+{"all":[
+  {"fact":"recordType","operator":"equal","value":"asset"},
+  {"fact":"generatedAt","operator":"withinLastDays","value":2}
+]}
+```
+
+Condition:
+
+```json
+{"all":[
+  {"fact":"isActive","operator":"equal","value":true}
+]}
+```
+
+### 12. Vipr Ignored Findings Have a Recorded Source
 
 - Controls: None (diagnostic)
 - Editor: Builder
@@ -364,7 +441,7 @@ Condition:
 ]}
 ```
 
-### 10. Vipr Ignored Findings Have an Owner
+### 13. Vipr Ignored Findings Have an Owner
 
 - Controls: DCF-15 Name to confirm in tenant; DCF-17 Name to confirm in tenant; DCF-183 Name to confirm in tenant
 - Editor: Builder
@@ -386,7 +463,7 @@ Condition:
 ]}
 ```
 
-### 11. Vipr Manual Ignores Have a Rationale
+### 14. Vipr Manual Ignores Have a Rationale
 
 - Controls: DCF-15 Name to confirm in tenant; DCF-17 Name to confirm in tenant; DCF-183 Name to confirm in tenant
 - Editor: Advanced

@@ -13,7 +13,8 @@ UI_ORDER = ["equal", "notEqual", "in", "notIn", "contains", "doesNotContain", "s
             "lessThanOrEqual", "greaterThan", "greaterThanOrEqual", "exist", "empty", "isBefore", "isAfter",
             "withinLastDays", "withinNextDays", "withinLastHours", "olderThanDays", "all", "any", "none", "notAll",
             "intersectsAny", "intersectsAll"]
-RECORDS = (("scanSummary", "S"), ("ignoreSummary", "I"), ("findingPartition", "F"), ("assetPartition", "A"))
+RECORDS = (("scanSummary", "S"), ("ignoreSummary", "I"), ("findingPartition", "FP"), ("assetPartition", "AP"),
+           ("finding", "F"), ("asset", "A"))
 
 
 def fmt(node, depth=0):
@@ -39,15 +40,16 @@ def type_label(prop):
 
 def fact_tables(schema):
     now = datetime(2026, 1, 1, tzinfo=timezone.utc)
-    records = build_records([{"id": "f", "viprSeverity": "low", "open": True}], [{"id": "a"}], now=now,
-                            source_dates={"findings": now, "assets": now})
+    records = build_records([{"id": "f", "viprSeverity": "high", "open": True}], [{"id": "a", "viprLastSeenStale": True}],
+                            now=now, source_dates={"findings": now, "assets": now})
     props = schema["properties"]
     where = {}
     for rtype, letter in RECORDS:
         for k in next(r for r in records if r["recordType"] == rtype):
-            where[k] = where.get(k, "") + letter
-    out = ["Records: S scanSummary, I ignoreSummary, F findingPartition, A assetPartition.", "", "| Fact | Type | Records |", "|---|---|---|"]
-    out += ["| `%s` | %s | %s |" % (k, type_label(props[k]), where[k]) for k in props if k in where]
+            where[k] = where.get(k, []) + [letter]
+    out = ["Records: S scanSummary, I ignoreSummary, FP findingPartition, AP assetPartition, F finding, A asset.", "",
+           "| Fact | Type | Records |", "|---|---|---|"]
+    out += ["| `%s` | %s | %s |" % (k, type_label(props[k]), ", ".join(where[k])) for k in props if k in where]
     for arr in ("findings", "assets", "ignoreRules", "manualIgnores"):
         out += ["", "`%s[]` items (Advanced editor, nested rule):" % arr, "", "| Fact | Type |", "|---|---|"]
         out += ["| `%s` | %s |" % (k, type_label(v)) for k, v in props[arr]["items"]["properties"].items()]

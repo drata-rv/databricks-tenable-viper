@@ -11,6 +11,9 @@ SEVERITIES = ("critical", "high", "medium", "low", "info", "unknown")
 RECORD_PREFIX = "vipr"
 DEFAULT_FINDING_PARTITIONS = {"critical": 1, "high": 2, "medium": 4, "low": 4, "info": 1, "unknown": 1}
 DEFAULT_ASSET_PARTITIONS = 4
+DEFAULT_ITEM_SEVERITIES = ("critical", "high")
+DEFAULT_MAX_ITEM_RECORDS = 20_000
+MAX_ITEM_RECORDS_LIMIT = 100_000
 MAX_PARTITIONS = 256
 MAX_RECORD_BYTES_LIMIT = 4_500_000
 TRISTATE = ("open", "ignored", "hasTicket", "missingTicket", "slaBreached", "severityChanged", "closedAfterSla",
@@ -52,6 +55,15 @@ def parse_finding_partitions(raw):
             raise ConfigError("FINDING_PARTITIONS[%s] must be an integer from 1 to %d" % (severity, MAX_PARTITIONS))
         out[severity] = n
     return out
+
+
+def parse_item_severities(raw):
+    if raw is None or not str(raw).strip():
+        return DEFAULT_ITEM_SEVERITIES
+    given = tuple(v.strip().lower() for v in str(raw).split(",") if v.strip())
+    if not given or any(v not in SEVERITIES for v in given):
+        raise ConfigError("ITEM_SEVERITIES must be a comma-separated list from %s" % ", ".join(SEVERITIES))
+    return tuple(sev for sev in SEVERITIES if sev in given)
 
 
 def compact(item, keys):
@@ -127,7 +139,7 @@ def freshness(now, source_dates, max_source_age_days):
 
 
 def _summary(findings, assets, *, stamp, source_dates, finding_partitions, asset_partitions, closed_excluded, ignored_excluded,
-             rejected):
+             rejected, omitted=(0, 0)):
     return {
         "id": "%s-summary" % RECORD_PREFIX, "recordType": "scanSummary", "displayName": "Vipr Scan Summary", **stamp,
         "findingsSourceAsOf": _iso(source_dates.get("findings")), "assetsSourceAsOf": _iso(source_dates.get("assets")),
@@ -137,6 +149,7 @@ def _summary(findings, assets, *, stamp, source_dates, finding_partitions, asset
         "severityChangedCount": _count(findings, "severityChanged"),
         "closedFindingsExcludedCount": closed_excluded, "ignoredFindingsExcludedCount": ignored_excluded,
         "rejectedCount": rejected,
+        "findingRecordsOmittedCount": omitted[0], "assetRecordsOmittedCount": omitted[1],
         "assetCount": len(assets), **asset_counts(assets),
     }
 
@@ -183,6 +196,52 @@ def ignore_record(ignored, stamp):
     }
 
 
+def item_key(item_id):
+    return str(item_id).rsplit("____", 1)[-1]
+
+
+def _record_id(kind, item, seen):
+    key = item_key(item["id"])
+    if (kind, key) in seen:
+        key = "%s-%08x" % (key, zlib.crc32(str(item["id"]).encode("utf-8")))
+    seen.add((kind, key))
+    return "%s-%s-%s" % (RECORD_PREFIX, kind, key)
+
+
+def finding_record(item, stamp, seen):
+    sev = severity_of(item)
+    host = item.get("assetName") or "no asset"
+    body = {k: v for k, v in item.items() if k not in ("id", "viprSeverity")}
+    return {"id": _record_id("finding", item, seen), "recordType": "finding",
+            "displayName": _cap("%s - %s - %s" % (item.get("displayId") or item_key(item["id"])[:12], sev.capitalize(), host)),
+            "viprId": item["id"], "severity": sev, **stamp, **body}
+
+
+def asset_record(item, stamp, seen):
+    body = {("hostOpenFindingCount" if k == "openFindingsCount" else k): v for k, v in item.items() if k != "id"}
+    return {"id": _record_id("asset", item, seen), "recordType": "asset",
+            "displayName": _cap("%s - %s" % (item.get("name") or item_key(item["id"])[:12], item.get("assetType") or "asset")),
+            "viprId": item["id"], **stamp, **body}
+
+
+def _urgency(item):
+    return (SEVERITIES.index(severity_of(item)), item.get("slaBreached") is not True, item.get("firstSeen") or "~", item["id"])
+
+
+def select_item_findings(kept, severities):
+    return sorted((f for f in kept if f.get("open") is True and severity_of(f) in severities), key=_urgency)
+
+
+def _needs_attention(asset):
+    return asset.get("viprLastSeenStale") is True or asset.get("isActive") is False or asset.get("tenableScanStale") is True
+
+
+def select_item_assets(assets, findings):
+    held = {f.get("assetId") for f in findings}
+    chosen = [a for a in assets if _needs_attention(a) or a["id"] in held]
+    return sorted(chosen, key=lambda a: (not _needs_attention(a), a["id"]))
+
+
 def _group(items, partitions):
     groups = [[] for _ in range(partitions)]
     for it in items:
@@ -194,7 +253,7 @@ def _group(items, partitions):
 
 def build_records(findings, assets, *, now, finding_partitions=None, asset_partitions=DEFAULT_ASSET_PARTITIONS,
                   closed_lookback_days=90, max_source_age_days=3, max_record_bytes=4_000_000, source_dates=None,
-                  rejected=0, auto_size=False):
+                  rejected=0, auto_size=False, item_severities=DEFAULT_ITEM_SEVERITIES, max_item_records=DEFAULT_MAX_ITEM_RECORDS):
     finding_partitions = dict(finding_partitions or DEFAULT_FINDING_PARTITIONS)
     if asset_partitions < 1 or any(n < 1 for n in finding_partitions.values()):
         raise ConfigError("partition counts must be >= 1")
@@ -219,9 +278,14 @@ def build_records(findings, assets, *, now, finding_partitions=None, asset_parti
                               for sev in SEVERITIES}
         asset_partitions = auto_partitions(asset_items, asset_partitions, target, "assets")
     stamp = freshness(now, source_dates or {}, max_source_age_days)
+    item_findings = select_item_findings(kept, item_severities) if max_item_records else []
+    item_assets = select_item_assets(asset_items, item_findings) if max_item_records else []
+    keep_findings = item_findings[:max_item_records]
+    keep_assets = item_assets[:max(max_item_records - len(keep_findings), 0)]
+    omitted = (len(item_findings) - len(keep_findings), len(item_assets) - len(keep_assets))
     records = [_summary(kept, asset_items, stamp=stamp, source_dates=source_dates or {},
                         finding_partitions=finding_partitions, asset_partitions=asset_partitions,
-                        closed_excluded=excluded, ignored_excluded=len(ignored), rejected=rejected),
+                        closed_excluded=excluded, ignored_excluded=len(ignored), rejected=rejected, omitted=omitted),
                ignore_record(ignored, stamp)]
     for sev in SEVERITIES:
         n = finding_partitions.get(sev, DEFAULT_FINDING_PARTITIONS[sev])
@@ -237,6 +301,8 @@ def build_records(findings, assets, *, now, finding_partitions=None, asset_parti
             "displayName": "Vipr Assets - Partition %d of %d" % (i, asset_partitions),
             **stamp, "partition": i, "partitionCount": asset_partitions, "itemCount": len(grp),
             **asset_counts(grp), "assets": grp})
+    seen = set()
+    records += [finding_record(f, stamp, seen) for f in keep_findings] + [asset_record(a, stamp, seen) for a in keep_assets]
     for r in records:  # Drata rejects bodies over 5 MB
         size = size_of(r)
         if size > max_record_bytes:
