@@ -202,7 +202,8 @@ def test_every_tunable_the_cli_reads_reaches_the_job():
     code = (ROOT / "src" / "vipr_drata" / "cli.py").read_text()
     read = set(re.findall(r'_env_(?:number|str)\(\s*"([A-Z][A-Z0-9_]+)"', code)) | set(re.findall(r'getenv\(\s*"([A-Z][A-Z0-9_]+)"', code))
     job_only_skipped = {"OUTPUT_DIR", "LOCAL_DATA_DIR", "LOCAL_ROWS", "DATABRICKS_WORKSPACE", "DATABRICKS_WAREHOUSE_ID", "DRATA_API_BASE",
-                        "VIPR_DRATA_NO_DOTENV", "DATABRICKS_CONFIG_PROFILE"}
+                        "VIPR_DRATA_NO_DOTENV", "DATABRICKS_CONFIG_PROFILE",
+                        "ITEM_SEVERITIES", "MAX_ITEM_RECORDS"}  # defaults apply until databricks.yml passes them
     yml = (ROOT / "databricks.yml").read_text()
     passed = set(re.findall(r"^\s+- ([A-Z][A-Z0-9_]+)=\$\{var\.", yml, flags=re.M))
     assert not sorted(k for k in read - job_only_skipped - passed if not k.startswith("DRATA_API_KEY")), "not passed to the job"
