@@ -162,7 +162,7 @@ def test_bundle_passes_every_job_setting_the_code_reads():
     assert {"SCANNER_TOOL", "SCANNER_SEVERITY_MAP", "DRATA_PUSH_MODE", "DRATA_CONNECTION_ID", "DRATA_RESOURCE_ID",
             "VIPR_FINDINGS_TABLE", "VIPR_ASSETS_TABLE", "TENABLE_ASSETS_TABLE", "FINDING_PARTITIONS", "ASSET_PARTITIONS",
             "CLOSED_LOOKBACK_DAYS", "MAX_SOURCE_AGE_DAYS", "MAX_RECORD_BYTES", "MIN_FINDINGS", "MIN_ASSETS",
-            "SCAN_STALE_DAYS", "MAX_REJECT_RATIO", "DRATA_PROD"} <= passed
+            "SCAN_STALE_DAYS", "MAX_REJECT_RATIO", "DRATA_PROD", "ITEM_SEVERITIES", "MAX_ITEM_RECORDS"} <= passed
     assert all(re.search(r"^%s=" % k, env, flags=re.M) for k in passed)
     for var in re.findall(r"\$\{var\.(\w+)\}", yml):
         assert re.search(r"^  %s:\n" % var, yml, flags=re.M), var
@@ -188,6 +188,7 @@ def test_bundle_defaults_match_the_code_defaults():
     assert default("max_record_bytes") == str(args.max_record_bytes)
     assert default("min_findings") == str(args.min_findings) and default("min_assets") == str(args.min_assets)
     assert default("scanner_tool") == args.scanner_tool and default("finding_partitions") == args.finding_partitions == ""
+    assert default("item_severities") == args.item_severities == "" and default("max_item_records") == str(args.max_item_records)
     assert default("push_mode") == "upsert" and args.push_mode is None
     assert default("scan_stale_days") == str(args.stale_days) and default("max_reject_ratio") == ""
     assert re.search(r"^      max_concurrent_runs: 1$", yml, flags=re.M)
@@ -202,8 +203,7 @@ def test_every_tunable_the_cli_reads_reaches_the_job():
     code = (ROOT / "src" / "vipr_drata" / "cli.py").read_text()
     read = set(re.findall(r'_env_(?:number|str)\(\s*"([A-Z][A-Z0-9_]+)"', code)) | set(re.findall(r'getenv\(\s*"([A-Z][A-Z0-9_]+)"', code))
     job_only_skipped = {"OUTPUT_DIR", "LOCAL_DATA_DIR", "LOCAL_ROWS", "DATABRICKS_WORKSPACE", "DATABRICKS_WAREHOUSE_ID", "DRATA_API_BASE",
-                        "VIPR_DRATA_NO_DOTENV", "DATABRICKS_CONFIG_PROFILE",
-                        "ITEM_SEVERITIES", "MAX_ITEM_RECORDS"}  # defaults apply until databricks.yml passes them
+                        "VIPR_DRATA_NO_DOTENV", "DATABRICKS_CONFIG_PROFILE"}
     yml = (ROOT / "databricks.yml").read_text()
     passed = set(re.findall(r"^\s+- ([A-Z][A-Z0-9_]+)=\$\{var\.", yml, flags=re.M))
     assert not sorted(k for k in read - job_only_skipped - passed if not k.startswith("DRATA_API_KEY")), "not passed to the job"

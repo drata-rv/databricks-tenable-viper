@@ -24,6 +24,10 @@ variables:
     default: ""
   asset_partitions:
     default: "4"
+  item_severities:
+    default: ""
+  max_item_records:
+    default: "20000"
   closed_lookback_days:
     default: "90"
   max_source_age_days:
@@ -91,6 +95,10 @@ resources:
               - FINDING_PARTITIONS=${var.finding_partitions}
               - --env
               - ASSET_PARTITIONS=${var.asset_partitions}
+              - --env
+              - ITEM_SEVERITIES=${var.item_severities}
+              - --env
+              - MAX_ITEM_RECORDS=${var.max_item_records}
               - --env
               - CLOSED_LOOKBACK_DAYS=${var.closed_lookback_days}
               - --env

@@ -21,114 +21,114 @@ Records: S scanSummary, I ignoreSummary, FP findingPartition, AP assetPartition,
 
 | Fact | Type | Records |
 |---|---|---|
-| `id` | string | S, I, FP, AP, F, A |
-| `recordType` | string | S, I, FP, AP, F, A |
-| `displayName` | string | S, I, FP, AP, F, A |
-| `severity` | string | FP, F |
-| `generatedAt` | string | S, I, FP, AP, F, A |
-| `sourceAsOf` | string | S, I, FP, AP, F, A |
-| `sourceAgeDays` | number | S, I, FP, AP, F, A |
-| `sourceFresh` | boolean | S, I, FP, AP, F, A |
-| `findingsSourceAsOf` | string | S |
-| `assetsSourceAsOf` | string | S |
-| `tenableSourceAsOf` | string | S |
-| `partition` | number | FP, AP |
-| `partitionCount` | number | FP, AP |
-| `itemCount` | number | FP, AP |
-| `findingPartitionCount` | number | S |
+| `assetCount` | number | S |
 | `assetPartitionCount` | number | S |
+| `assetRecordsOmittedCount` | number | S |
+| `assets` | array | AP |
+| `assetsSourceAsOf` | string | S |
+| `closedFindingsExcludedCount` | number | S |
+| `cveCount` | number | F |
+| `displayName` | string | S, I, FP, AP, F, A |
 | `findingCount` | number | S |
+| `findingPartitionCount` | number | S |
+| `findingRecordsOmittedCount` | number | S |
+| `findings` | array | FP |
+| `findingsSourceAsOf` | string | S |
+| `generatedAt` | string | S, I, FP, AP, F, A |
+| `id` | string | S, I, FP, AP, F, A |
+| `ignoredByRuleCount` | number | I |
+| `ignoredCount` | number | I |
+| `ignoredFindingsExcludedCount` | number | S |
+| `ignoredManualCount` | number | I |
+| `ignoredWithoutOwnerCount` | number | I |
+| `ignoredWithoutSourceCount` | number | I |
+| `ignoreRules` | array | I |
+| `inactiveAssetCount` | number | S, AP |
+| `itemCount` | number | FP, AP |
+| `manualIgnores` | array | I |
+| `manualIgnoreWithoutRationaleCount` | number | I |
+| `open` | boolean | F |
 | `openFindingCount` | number | S, FP |
+| `openMissingTicketCount` | number | S, FP |
 | `openSlaBreachedCount` | number | S, FP |
 | `openSlaUnknownCount` | number | S, FP |
-| `openMissingTicketCount` | number | S, FP |
 | `openTicketUnknownCount` | number | S, FP |
-| `severityChangedCount` | number | S |
-| `closedFindingsExcludedCount` | number | S |
-| `ignoredFindingsExcludedCount` | number | S |
+| `partition` | number | FP, AP |
+| `partitionCount` | number | FP, AP |
+| `recordType` | string | S, I, FP, AP, F, A |
 | `rejectedCount` | number | S |
-| `assetCount` | number | S |
-| `inactiveAssetCount` | number | S, AP |
+| `severity` | string | FP, F |
+| `severityChangedCount` | number | S |
+| `sourceAgeDays` | number | S, I, FP, AP, F, A |
+| `sourceAsOf` | string | S, I, FP, AP, F, A |
+| `sourceFresh` | boolean | S, I, FP, AP, F, A |
 | `staleAssetCount` | number | S, AP |
+| `tenableSourceAsOf` | string | S |
 | `tenableStaleAssetCount` | number | S, AP |
 | `tenableUnmatchedAssetCount` | number | S, AP |
-| `ignoredCount` | number | I |
-| `ignoredByRuleCount` | number | I |
-| `ignoredManualCount` | number | I |
-| `ignoredWithoutSourceCount` | number | I |
-| `ignoredWithoutOwnerCount` | number | I |
-| `manualIgnoreWithoutRationaleCount` | number | I |
 | `viprId` | string | F, A |
-| `findingRecordsOmittedCount` | number | S |
-| `assetRecordsOmittedCount` | number | S |
-| `open` | boolean | F |
-| `cveCount` | number | F |
 | `viprLastSeenStale` | boolean | A |
-| `findings` | array | FP |
-| `assets` | array | AP |
-| `ignoreRules` | array | I |
-| `manualIgnores` | array | I |
 
 `findings[]` items (Advanced editor, nested rule):
 
 | Fact | Type |
 |---|---|
-| `id` | string |
+| `assetId` | string |
+| `assetName` | string |
+| `closedAfterSla` | boolean |
+| `closedAt` | string |
+| `cveCount` | number |
+| `cves` | array |
 | `displayId` | string |
-| `viprSeverity` | string |
+| `firstSeen` | string |
+| `hasTicket` | boolean |
+| `id` | string |
+| `ignored` | boolean |
+| `missingTicket` | boolean |
+| `open` | boolean |
 | `scannerSeverity` | string |
 | `severityChanged` | boolean |
 | `severityDirection` | string |
-| `toolSeverities` | string |
-| `open` | boolean |
-| `ignored` | boolean |
-| `hasTicket` | boolean |
-| `missingTicket` | boolean |
-| `slaDate` | string |
 | `slaBreached` | boolean |
-| `closedAfterSla` | boolean |
-| `firstSeen` | string |
-| `closedAt` | string |
-| `assetId` | string |
-| `assetName` | string |
-| `cves` | array |
-| `cveCount` | number |
+| `slaDate` | string |
+| `toolSeverities` | string |
+| `viprSeverity` | string |
 
 `assets[]` items (Advanced editor, nested rule):
 
 | Fact | Type |
 |---|---|
-| `id` | string |
-| `name` | string |
 | `assetType` | string |
+| `daysSinceSeen` | number |
+| `id` | string |
 | `isActive` | boolean |
 | `lastSeen` | string |
-| `daysSinceSeen` | number |
-| `viprLastSeenStale` | boolean |
+| `name` | string |
 | `openFindingsCount` | number |
-| `tenableMatch` | string |
-| `tenableLastScan` | string |
 | `tenableDaysSinceScan` | number |
-| `tenableScanStale` | boolean |
 | `tenableLastAuthenticatedScan` | string |
+| `tenableLastScan` | string |
+| `tenableMatch` | string |
+| `tenableScanStale` | boolean |
+| `viprLastSeenStale` | boolean |
 
 `ignoreRules[]` items (Advanced editor, nested rule):
 
 | Fact | Type |
 |---|---|
-| `name` | string |
 | `findingCount` | number |
+| `name` | string |
 
 `manualIgnores[]` items (Advanced editor, nested rule):
 
 | Fact | Type |
 |---|---|
-| `id` | string |
-| `displayId` | string |
-| `ignoredBy` | string |
-| `hasRationale` | boolean |
-| `hasOwner` | boolean |
 | `assetId` | string |
+| `displayId` | string |
+| `hasOwner` | boolean |
+| `hasRationale` | boolean |
+| `id` | string |
+| `ignoredBy` | string |
 
 ## Operators
 
