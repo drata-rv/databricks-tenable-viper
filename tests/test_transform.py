@@ -69,8 +69,10 @@ def _strict():
     asset = s["properties"]["assets"]["items"]
     asset["properties"]["tenableMatch"] = {"enum": ["matched", "none", "ambiguous", "not_configured", "no_data", None]}
     asset["required"] = ["id", "isActive", "viprLastSeenStale"]
-    s["properties"]["recordType"] = {"enum": ["scanSummary", "ignoreSummary", "findingPartition", "assetPartition"]}
+    s["properties"]["recordType"] = {"enum": ["scanSummary", "ignoreSummary", "findingPartition", "assetPartition", "finding", "asset"]}
     s["properties"]["severity"] = {"enum": list(SEVERITIES) + [None]}
+    s["properties"].update(scannerSeverity=sev, severityDirection=item["properties"]["severityDirection"],
+                           tenableMatch=asset["properties"]["tenableMatch"])
     s["allOf"] = [
         {"if": {"properties": {"recordType": {"const": "scanSummary"}}, "required": ["recordType"]},
          "then": {"required": ["generatedAt", "sourceFresh", "openFindingCount", "openSlaBreachedCount", "rejectedCount"]}},
@@ -78,6 +80,10 @@ def _strict():
          "then": {"required": ["findings", "partition", "partitionCount", "itemCount", "severity"]}},
         {"if": {"properties": {"recordType": {"const": "assetPartition"}}, "required": ["recordType"]},
          "then": {"required": ["assets", "partition", "partitionCount", "itemCount"]}},
+        {"if": {"properties": {"recordType": {"const": "finding"}}, "required": ["recordType"]},
+         "then": {"required": ["viprId", "severity", "open", "hasTicket", "missingTicket", "slaBreached"]}},
+        {"if": {"properties": {"recordType": {"const": "asset"}}, "required": ["recordType"]},
+         "then": {"required": ["viprId", "isActive", "viprLastSeenStale"]}},
     ]
     return s
 

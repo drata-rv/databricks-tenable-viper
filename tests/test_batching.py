@@ -40,6 +40,13 @@ def ids(recs):
     return [r["id"] for r in recs]
 
 
+ITEM_TYPES = ("finding", "asset")
+
+
+def partition_ids(recs):
+    return [r["id"] for r in recs if r["recordType"] not in ITEM_TYPES]
+
+
 def expected_ids(severities=SMALL, assets=4):
     return (["vipr-summary", "vipr-ignores"] + ["vipr-findings-%s-%03d" % (severity, i) for severity in SEVERITIES for i in range(1, severities[severity] + 1)]
             + ["vipr-assets-%03d" % i for i in range(1, assets + 1)])
@@ -47,7 +54,7 @@ def expected_ids(severities=SMALL, assets=4):
 
 def test_record_set_is_fixed_whatever_the_data():
     for findings, assets in (([], []), ([F(1)], [A(1)]), ([F(i, viprSeverity=SEVERITIES[i % 6]) for i in range(500)], [A(i) for i in range(50)])):
-        assert ids(build(findings, assets)) == expected_ids()
+        assert partition_ids(build(findings, assets)) == expected_ids()
     assert sum(DEFAULT_FINDING_PARTITIONS.values()) == 13 and DEFAULT_ASSET_PARTITIONS == 4
     assert len(build([], [], finding_partitions=None, asset_partitions=DEFAULT_ASSET_PARTITIONS)) == 2 + 13 + 4 == 19
 
@@ -74,7 +81,7 @@ def test_findings_are_grouped_by_severity():
 def test_a_re_rated_finding_moves_partition_and_leaves_no_copy_behind():
     before = flatten(build([F(1, viprSeverity="low")], []))
     after = build([F(1, viprSeverity="critical")], [])
-    assert ids(after) == expected_ids()
+    assert partition_ids(after) == expected_ids()
     holders = [r["id"] for r in after if r["recordType"] == "findingPartition" and any(i["id"] == "f00001" for i in r["findings"])]
     assert len(holders) == 1 and holders[0].startswith("vipr-findings-critical-")
     assert "f00001" in before["findings"]
@@ -278,8 +285,11 @@ def test_170k_scale_stays_within_limits():
                   firstSeen="2022-04-19T05:11:36+00:00") for i in range(170_000)]
     recs = build(findings, [A(i, id="nationwide____DedupedHostAsset____%040x" % i) for i in range(20_000)],
                  finding_partitions=None, asset_partitions=4, auto_size=True)
-    assert 14 <= len(recs) <= 120 and max(size_of(r) for r in recs) < 3_000_000
+    parts = [r for r in recs if r["recordType"] not in ITEM_TYPES]
+    assert 14 <= len(parts) <= 120 and max(size_of(r) for r in recs) < 3_000_000
     assert sum(r["itemCount"] for r in recs if r["recordType"] == "findingPartition") == 170_000
+    assert sum(r["recordType"] == "finding" for r in recs) == 20_000 and not any(r["recordType"] == "asset" for r in recs)
+    assert (recs[0]["findingRecordsOmittedCount"], recs[0]["assetRecordsOmittedCount"]) == (48_000, 8_000)
 
 
 SLA_TEST = {"all": [{"fact": "findings", "operator": "all", "value": {"any": [

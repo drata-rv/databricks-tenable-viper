@@ -38,8 +38,9 @@ MIXED = records(
     [F(1, "critical", slaBreached=True, firstSeen=(NOW - timedelta(days=40)).isoformat()),
      F(2, "critical", hasTicket=False, missingTicket=True), F(3, "high", slaBreached=None),
      F(4, "high", open=False), F(5, "medium", slaBreached=True), F(6, "low")],
-    [{"id": "a1", "viprLastSeenStale": True}, {"id": "a2", "viprLastSeenStale": False}])
-CLEAN = records([F(1, "critical"), F(2, "high"), F(3, "medium"), F(4, "low")], [{"id": "a1", "viprLastSeenStale": False}])
+    [{"id": "a1", "viprLastSeenStale": True, "isActive": True}, {"id": "a2", "viprLastSeenStale": False, "isActive": True}])
+HOST = {"id": "a1", "viprLastSeenStale": False, "isActive": True}
+CLEAN = records([F(1, "critical", assetId="a1"), F(2, "high"), F(3, "medium"), F(4, "low")], [HOST])
 
 
 @pytest.mark.parametrize("test", CATALOG, ids=lambda t: t["id"])
@@ -78,8 +79,11 @@ def test_reference_document_matches_the_catalog():
     ("medium-low-within-sla", {"findings-medium-001": False, "findings-low-001": True}),
     ("critical-high-ticketed", {"findings-critical-001": False, "findings-high-001": True}),
     ("assets-seen-recently", {"assets-001": False}),
-    ("critical-high-sla-items", {"findings-critical-001": False, "findings-high-001": True}),
-    ("critical-open-age", {"findings-critical-001": False}),
+    ("finding-within-sla", {"finding-f1": False, "finding-f2": True, "finding-f3": False}),
+    ("finding-ticketed", {"finding-f1": True, "finding-f2": False, "finding-f3": True}),
+    ("finding-age", {"finding-f1": False, "finding-f2": True, "finding-f3": True}),
+    ("host-seen-recently", {"asset-a1": False}),
+    ("host-active", {"asset-a1": True}),
 ])
 def test_tests_score_the_expected_partitions_on_mixed_data(test_id, expected):
     assert scoped(BY_ID[test_id], MIXED) == expected
@@ -89,15 +93,15 @@ def test_ignored_findings_are_not_sla_violations():
     old = (NOW - timedelta(days=60)).isoformat()
     data = records([F(1, "critical", slaBreached=True, ignored=True, firstSeen=old),
                     F(2, "high", slaBreached=None, ignored=True)], [{"id": "a1", "viprLastSeenStale": False}])
-    for tid in ("critical-addressed", "high-addressed", "critical-high-sla-items", "critical-open-age"):
+    for tid in ("critical-addressed", "high-addressed"):
         assert all(scoped(BY_ID[tid], data).values()), tid
+    assert scoped(BY_ID["finding-within-sla"], data) == {}
     live = records([F(1, "critical", slaBreached=True, ignored=False)], [{"id": "a1", "viprLastSeenStale": False}])
-    assert scoped(BY_ID["critical-high-sla-items"], live)["findings-critical-001"] is False
+    assert scoped(BY_ID["finding-within-sla"], live) == {"finding-f1": False}
 
 
 def test_every_test_passes_on_clean_data_and_only_the_freshness_test_fails_on_stale_data():
-    stale = records([F(1, "critical"), F(2, "high"), F(3, "medium"), F(4, "low")],
-                    [{"id": "a1", "viprLastSeenStale": False}], age_days=30)
+    stale = records([F(1, "critical", assetId="a1"), F(2, "high"), F(3, "medium"), F(4, "low")], [HOST], age_days=30)
     for t in CATALOG:
         clean, old = scoped(t, CLEAN), scoped(t, stale)
         assert clean and all(clean.values()), t["id"]
@@ -111,11 +115,19 @@ def test_sync_age_rule_fails_when_the_nightly_run_is_old():
     assert rules.evaluate(t["condition"], summary, NOW + timedelta(days=3)) is False
 
 
-def test_failing_findings_are_listed_for_item_level_tests():
-    t = BY_ID["critical-high-sla-items"]
-    critical = next(r for r in MIXED if r["id"] == "vipr-findings-critical-001")
-    assert [i["id"] for i in rules.offending_items(t["condition"], critical, "findings")] == ["f1"]
-    assert rules.evaluate({"all": [{"fact": "findings", "operator": "none", "value": {"all": []}}]}, {"findings": None}) is False
+def test_a_failing_result_is_one_finding_or_host_that_names_it():
+    for tid, failing in (("finding-within-sla", {"f1", "f3"}), ("finding-ticketed", {"f2"}), ("finding-age", {"f1"})):
+        t = BY_ID[tid]
+        bad = [r for r in MIXED if rules.evaluate(t["filter"]["evaluator"], r, NOW) and not rules.evaluate(t["condition"], r, NOW)]
+        assert {r["viprId"] for r in bad} == failing and all(r["displayName"].endswith("- no asset") for r in bad), tid
+    t = BY_ID["host-seen-recently"]
+    (host,) = [r for r in MIXED if rules.evaluate(t["filter"]["evaluator"], r, NOW) and not rules.evaluate(t["condition"], r, NOW)]
+    assert host["viprId"] == "a1" and host["displayName"] == "a1 - asset"
+
+
+def test_null_array_fails_all_four_array_operators():
+    for op in ("all", "any", "none", "notAll"):
+        assert rules.evaluate({"all": [{"fact": "findings", "operator": op, "value": {"all": []}}]}, {"findings": None}) is False
 
 
 @pytest.mark.parametrize("rule, fragment", [
@@ -139,11 +151,15 @@ def test_array_length_path_accepts_number_operators():
     assert rules.evaluate(rule, {"findings": [{}]}, NOW) is True and rules.evaluate(rule, {"findings": []}, NOW) is False
 
 
-def test_only_the_freshness_test_fails_when_the_nightly_sync_stops():
+def test_a_stopped_sync_fails_the_freshness_test_and_leaves_the_others_without_results():
     later = NOW + timedelta(days=10)
     for t in CATALOG:
         verdicts = [rules.evaluate(t["condition"], r, later) for r in CLEAN if rules.evaluate(t["filter"]["evaluator"], r, later)]
-        assert verdicts and all(verdicts) == (t["id"] != "scan-data-current"), t["id"]
+        gated = any(c["fact"] == "generatedAt" for c in t["filter"]["evaluator"]["all"])
+        if t["id"] == "scan-data-current":
+            assert verdicts == [False]
+        elif gated:
+            assert verdicts == [], t["id"]
 
 
 def _ig(i, by=None, kind=None, rationale=False, owner=True):

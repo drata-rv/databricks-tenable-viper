@@ -214,6 +214,207 @@
         "null"
       ]
     },
+    "viprId": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "findingRecordsOmittedCount": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "assetRecordsOmittedCount": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "displayId": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "scannerSeverity": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "severityChanged": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "severityDirection": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "toolSeverities": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "open": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "ignored": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "hasTicket": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "missingTicket": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "slaDate": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "slaBreached": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "closedAfterSla": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "firstSeen": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "closedAt": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "assetId": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "assetName": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "cves": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "string"
+      }
+    },
+    "cveCount": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "name": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "assetType": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "isActive": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "lastSeen": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "daysSinceSeen": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "viprLastSeenStale": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "hostOpenFindingCount": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "tenableMatch": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "tenableLastScan": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "tenableDaysSinceScan": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "tenableScanStale": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "tenableLastAuthenticatedScan": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "findings": {
       "type": [
         "array",
