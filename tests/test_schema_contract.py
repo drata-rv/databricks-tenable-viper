@@ -11,6 +11,7 @@ DOCS = pathlib.Path(__file__).parent.parent / "docs"
 SOURCES = {
     "findings": ("Vipr Tables Describe.xlsx", "Findings"),
     "assets": ("Vipr Tables Describe.xlsx", "Assets"),
+    "open_findings": ("Vipr Tables Describe.xlsx", "Open Findings"),
     "tenable_assets": ("Tenable Tables.xlsx", "Assets"),
 }
 

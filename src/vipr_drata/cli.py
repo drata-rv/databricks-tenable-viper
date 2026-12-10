@@ -11,7 +11,7 @@ from .db.auth import drata_api_key, get_client_for_env
 from .db.drata_client import DrataClient
 from .db.queries import is_true
 from .db.secrets import ConfigError
-from .etl.extract import active_specs, extract_all, merge
+from .etl.extract import active_specs, extract_all, merge, table_name
 from .etl.local import load_local_tables
 from .batching import (DEFAULT_ASSET_PARTITIONS, DEFAULT_MAX_ITEM_RECORDS, MAX_ITEM_RECORDS_LIMIT, MAX_PARTITIONS,
                        MAX_RECORD_BYTES_LIMIT, source_as_of, build_records, parse_finding_partitions,
@@ -104,7 +104,7 @@ def build_parser():
     p.add_argument("--item-severities", default=os.getenv("ITEM_SEVERITIES", ""),
                    help="comma-separated severities that get one record per open finding (default critical,high)")
     p.add_argument("--max-item-records", type=int, default=_env_number("MAX_ITEM_RECORDS", DEFAULT_MAX_ITEM_RECORDS, int),
-                   help="cap on per-finding and per-asset records, 0 disables them")
+                   help="cap on per-finding records and on per-host records, 0 disables them")
     p.add_argument("--closed-lookback-days", type=int, default=_env_number("CLOSED_LOOKBACK_DAYS", 90, int),
                    help="omit closed findings older than this")
     p.add_argument("--max-source-age-days", type=int, default=_env_number("MAX_SOURCE_AGE_DAYS", 3, int),
@@ -201,8 +201,7 @@ def _main(argv):
         if missing:
             p.error("missing Drata config: " + ", ".join(missing))
     if args.drata_prod and not args.local and not args.allow_test_source_with_prod:
-        test_src = [k for k in ("VIPR_FINDINGS_TABLE", "VIPR_ASSETS_TABLE")
-                    if "test_catalog" in (os.getenv(k) or "").lower()]
+        test_src = [s.env_var for s in active_specs() if s.label != "tenable_assets" and "test_catalog" in table_name(s).lower()]
         if test_src:
             p.error("refusing to push to Drata PROD from test-catalog tables (%s); set prod tables or pass "
                     "--allow-test-source-with-prod" % ", ".join(test_src))
@@ -243,12 +242,14 @@ def _main(argv):
     joined, assets = merge(tables)
     findings, scans, rejected = build_payloads(joined, assets, args.stale_days,
                                                tenable_assets=tables.get("tenable_assets"),
-                                               scanner_tool=args.scanner_tool, scanner_scale=scale)
+                                               scanner_tool=args.scanner_tool, scanner_scale=scale,
+                                               open_rows=tables.get("open_findings"))
     log.info("transform", "derive.complete", findings=len(findings), assets=len(scans), rejected=len(rejected))
     now = datetime.now(timezone.utc)
     source_dates = {label: source_as_of(tables.get(label, [])) for label in ("findings", "assets")}
-    if tables.get("tenable_assets") is not None:
-        source_dates["tenable_assets"] = source_as_of(tables["tenable_assets"])
+    for label in ("open_findings", "tenable_assets"):
+        if tables.get(label) is not None:
+            source_dates[label] = source_as_of(tables[label])
     records = build_records(
         findings, scans, now=now, finding_partitions=finding_partitions, asset_partitions=args.asset_partitions,
         closed_lookback_days=args.closed_lookback_days, max_source_age_days=args.max_source_age_days,
@@ -272,6 +273,11 @@ def _main(argv):
     log.info("records", "partitions", **partition_counts, assets=records[0]["assetPartitionCount"])
     item_counts = {k: sum(1 for r in records if r["recordType"] == k) for k in ("finding", "asset")}
     log.info("records", "items", findings=item_counts["finding"], assets=item_counts["asset"], severities=",".join(item_severities))
+    if tables.get("open_findings") is not None:
+        head = records[0]
+        log.info("records", "daily_load", rows=len(tables["open_findings"]), in_load=head["dailyLoadFindingCount"],
+                 open_not_in_load=head["openFindingsNotInDailyLoadCount"], load_only=head["dailyLoadOnlyFindingCount"],
+                 without_asset=head["findingsWithoutAssetCount"], hosts=head["assetCount"])
     if records[0]["findingRecordsOmittedCount"] or records[0]["assetRecordsOmittedCount"]:
         log.warn("records", "items.capped", cap=args.max_item_records, findings_omitted=records[0]["findingRecordsOmittedCount"],
                  assets_omitted=records[0]["assetRecordsOmittedCount"])

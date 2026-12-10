@@ -8,6 +8,7 @@ SAMPLES = 3
 TS_COLUMNS = {
     "findings": ("first_seen", "last_seen", "sla_date", "closed_timestamp"),
     "assets": ("last_seen",),
+    "open_findings": ("first_seen", "last_seen", "sla_date"),
     "tenable_assets": ("last_scan_time", "last_authenticated_scan_date", "last_seen"),
 }
 VOCAB = set(SEVERITY_ORDER) | set(_SEV_ALIASES)
@@ -106,7 +107,8 @@ def build_profile(tables, joined, findings, assets):
 
 def summary(p):
     ts = {t: {c: v["count"] for c, v in cols.items()} for t, cols in p["unparseable_timestamps"].items()}
-    return {"raw_findings": p["raw_rows"].get("findings", 0), "scanner_severity_null": p["findings_null"]["scannerSeverity"],
+    return {"raw_findings": p["raw_rows"].get("findings", 0), "raw_open_findings": p["raw_rows"].get("open_findings"),
+            "scanner_severity_null": p["findings_null"]["scannerSeverity"],
             "tool_severity_rows": p["raw_tool_severity"]["rows"], "tool_severity_keys": p["raw_tool_severity"]["keys"],
             "asset_resolution": p["raw_asset_resolution"],
             "unparseable_ts": ",".join("%s.%s:%s" % (t, c, n) for t, cols in ts.items() for c, n in cols.items()) or "none"}

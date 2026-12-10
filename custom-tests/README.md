@@ -15,6 +15,8 @@ The guided builder lists top-level facts only. Fields inside `findings[]` and `a
 
 Each record is one result; records outside the filter are not scored. `finding` and `asset` records are one finding or host each, so a failing result names it and its fields (`displayId`, `assetName`, `slaDate`). Partition and summary records give the totals and pass when nothing fails. Every filter except the summary test's skips records whose `generatedAt` is older than 2 days, which hides records of items that have since closed.
 
+What is open, and when each finding was last seen, comes from the daily open-findings load. The bulk findings table adds closed findings and ignores, and the assets table adds whether a host is active. A host is a name in the daily load; its last-seen date is its newest open finding, because the assets table has no usable last-seen date. Asset partitions and `asset` records cover hosts with open findings only.
+
 ## Facts
 
 Records: S scanSummary, I ignoreSummary, FP findingPartition, AP assetPartition, F finding, A asset.
@@ -28,12 +30,16 @@ Records: S scanSummary, I ignoreSummary, FP findingPartition, AP assetPartition,
 | `assetsSourceAsOf` | string | S |
 | `closedFindingsExcludedCount` | number | S |
 | `cveCount` | number | F |
+| `dailyLoadFindingCount` | number | S |
+| `dailyLoadOnlyFindingCount` | number | S |
+| `dailyLoadSourceAsOf` | string | S |
 | `displayName` | string | S, I, FP, AP, F, A |
 | `findingCount` | number | S |
 | `findingPartitionCount` | number | S |
 | `findingRecordsOmittedCount` | number | S |
 | `findings` | array | FP |
 | `findingsSourceAsOf` | string | S |
+| `findingsWithoutAssetCount` | number | S |
 | `generatedAt` | string | S, I, FP, AP, F, A |
 | `id` | string | S, I, FP, AP, F, A |
 | `ignoredByRuleCount` | number | I |
@@ -49,6 +55,7 @@ Records: S scanSummary, I ignoreSummary, FP findingPartition, AP assetPartition,
 | `manualIgnoreWithoutRationaleCount` | number | I |
 | `open` | boolean | F |
 | `openFindingCount` | number | S, FP |
+| `openFindingsNotInDailyLoadCount` | number | S |
 | `openMissingTicketCount` | number | S, FP |
 | `openSlaBreachedCount` | number | S, FP |
 | `openSlaUnknownCount` | number | S, FP |
@@ -58,11 +65,13 @@ Records: S scanSummary, I ignoreSummary, FP findingPartition, AP assetPartition,
 | `recordType` | string | S, I, FP, AP, F, A |
 | `rejectedCount` | number | S |
 | `severity` | string | FP, F |
+| `severityBelowCvssCount` | number | S |
 | `severityChangedCount` | number | S |
 | `sourceAgeDays` | number | S, I, FP, AP, F, A |
 | `sourceAsOf` | string | S, I, FP, AP, F, A |
 | `sourceFresh` | boolean | S, I, FP, AP, F, A |
 | `staleAssetCount` | number | S, AP |
+| `staleFindingCount` | number | S |
 | `tenableSourceAsOf` | string | S |
 | `tenableStaleAssetCount` | number | S, AP |
 | `tenableUnmatchedAssetCount` | number | S, AP |
@@ -98,8 +107,14 @@ Records: S scanSummary, I ignoreSummary, FP findingPartition, AP assetPartition,
 
 | Fact | Type |
 |---|---|
+| `assetPriority` | number |
+| `assetRiskScore` | number |
 | `assetType` | string |
 | `daysSinceSeen` | number |
+| `hostMissingTicketCount` | number |
+| `hostOpenCriticalCount` | number |
+| `hostOpenHighCount` | number |
+| `hostSlaBreachedCount` | number |
 | `id` | string |
 | `isActive` | boolean |
 | `lastSeen` | string |
@@ -279,8 +294,8 @@ Condition:
 
 - Controls: DCF-18 Vulnerability Scans
 - Editor: Builder
-- Description: Every asset in the Vipr inventory was seen within the stale window.
-- Note: The stale window is SCAN_STALE_DAYS (default 7). Assets with no last-seen date are not counted.
+- Description: Every host with open findings had a finding seen within the stale window.
+- Note: Counts hosts with open findings whose newest finding is older than SCAN_STALE_DAYS (default 7).
 
 Filtering criteria, Inclusion:
 
@@ -301,7 +316,7 @@ Condition:
 
 ### 7. Vipr Open Findings Within SLA
 
-- Controls: DCF-18 Vulnerability Scans; DCF-160 Service Level Agreements (SLAs) for Security; DCF-456 Vulnerabilities Identified and Resolved
+- Controls: DCF-18 Vulnerability Scans; DCF-160 Service Level Agreements (SLAs) for Security; DCF-456 Vulnerabilities Identified and Resolved; DCF-24 SLA for Security Bugs
 - Editor: Builder
 - Description: Every open finding in scope is within its SLA date. A failing result is one finding and names it and its host.
 - Note: Scope is ITEM_SEVERITIES (critical and high by default). An undetermined SLA fails.
@@ -376,7 +391,7 @@ Condition:
 - Controls: DCF-18 Vulnerability Scans
 - Editor: Builder
 - Description: Every host that needs attention was seen within the stale window. A failing result is one host and names it.
-- Note: Hosts are included when stale, inactive or holding an open finding in scope. The window is SCAN_STALE_DAYS.
+- Note: A host is a name in the daily open-findings load; its last-seen date is its newest open finding. The window is SCAN_STALE_DAYS.
 
 Filtering criteria, Inclusion:
 
@@ -400,13 +415,15 @@ Condition:
 - Controls: DCF-18 Vulnerability Scans
 - Editor: Builder
 - Description: Every host that needs attention is marked active in Vipr. A failing result is one host and names it.
+- Note: Hosts whose asset row is missing have no active flag and are not scored.
 
 Filtering criteria, Inclusion:
 
 ```json
 {"all":[
   {"fact":"recordType","operator":"equal","value":"asset"},
-  {"fact":"generatedAt","operator":"withinLastDays","value":2}
+  {"fact":"generatedAt","operator":"withinLastDays","value":2},
+  {"fact":"isActive","operator":"exist","value":true}
 ]}
 ```
 
@@ -418,7 +435,206 @@ Condition:
 ]}
 ```
 
-### 12. Vipr Ignored Findings Have a Recorded Source
+### 12. Vipr Open Findings Were Seen Recently
+
+- Controls: DCF-18 Vulnerability Scans; DCF-456 Vulnerabilities Identified and Resolved
+- Editor: Builder
+- Description: Every open finding of the chosen severities was seen by Vipr within the stale window. A failing result is one finding.
+- Note: The window is SCAN_STALE_DAYS (default 7). The date is the finding's last_seen in the daily open-findings load.
+
+Filtering criteria, Inclusion:
+
+```json
+{"all":[
+  {"fact":"recordType","operator":"equal","value":"finding"},
+  {"fact":"generatedAt","operator":"withinLastDays","value":2}
+]}
+```
+
+Condition:
+
+```json
+{"all":[
+  {"fact":"viprLastSeenStale","operator":"equal","value":false}
+]}
+```
+
+### 13. Vipr Critical Findings Are Remediated Within 30 Days
+
+- Controls: DCF-297 Critical Patches Installed; DCF-24 SLA for Security Bugs
+- Editor: Builder
+- Description: No open critical finding is older than 30 days. A failing result is one finding and names it.
+
+Filtering criteria, Inclusion:
+
+```json
+{"all":[
+  {"fact":"recordType","operator":"equal","value":"finding"},
+  {"fact":"severity","operator":"equal","value":"critical"},
+  {"fact":"generatedAt","operator":"withinLastDays","value":2}
+]}
+```
+
+Condition:
+
+```json
+{"all":[
+  {"fact":"firstSeen","operator":"withinLastDays","value":30}
+]}
+```
+
+### 14. Vipr Hosts With Critical Findings Have No Breached SLAs
+
+- Controls: DCF-23 Security Issues are Prioritized; DCF-24 SLA for Security Bugs
+- Editor: Builder
+- Description: Every host that holds an open critical finding has no open finding past its SLA. A failing result is one host.
+- Note: hostSlaBreachedCount counts breached open findings of every severity on the host.
+
+Filtering criteria, Inclusion:
+
+```json
+{"all":[
+  {"fact":"recordType","operator":"equal","value":"asset"},
+  {"fact":"generatedAt","operator":"withinLastDays","value":2},
+  {"fact":"hostOpenCriticalCount","operator":"greaterThan","value":0}
+]}
+```
+
+Condition:
+
+```json
+{"all":[
+  {"fact":"hostSlaBreachedCount","operator":"equal","value":0}
+]}
+```
+
+### 15. Vipr Severity Is Not Below The CVSS Band
+
+- Controls: DCF-23 Security Issues are Prioritized; DCF-183 Vulnerability Management; DCF-24 SLA for Security Bugs
+- Editor: Builder
+- Description: No open finding is rated below the band of its highest open CVSS score. A failing result is one finding.
+- Note: Bands: critical 9.0 and up, high 7.0 to 8.9, medium 4.0 to 6.9, low 0.1 to 3.9. Vipr may rate lower with asset context; exclude findings whose downgrade is accepted.
+
+Filtering criteria, Inclusion:
+
+```json
+{"all":[
+  {"fact":"recordType","operator":"equal","value":"finding"},
+  {"fact":"generatedAt","operator":"withinLastDays","value":2},
+  {"fact":"cvssScore","operator":"exist","value":true}
+]}
+```
+
+Condition:
+
+```json
+{"all":[
+  {"fact":"severityBelowCvss","operator":"equal","value":false}
+]}
+```
+
+### 16. Vipr Severity Changes Have An Owner And An SLA
+
+- Controls: DCF-23 Security Issues are Prioritized; DCF-183 Vulnerability Management; DCF-24 SLA for Security Bugs
+- Editor: Builder
+- Description: Every finding whose Vipr severity differs from the scanner's has an owner and an SLA date. A failing result is one finding.
+- Note: Needs SCANNER_TOOL (and SCANNER_SEVERITY_MAP for numeric codes); with no scanner rating no finding is in scope.
+
+Filtering criteria, Inclusion:
+
+```json
+{"all":[
+  {"fact":"recordType","operator":"equal","value":"finding"},
+  {"fact":"generatedAt","operator":"withinLastDays","value":2},
+  {"fact":"severityChanged","operator":"equal","value":true}
+]}
+```
+
+Condition:
+
+```json
+{"all":[
+  {"fact":"hasOwner","operator":"equal","value":true},
+  {"fact":"slaDate","operator":"exist","value":true}
+]}
+```
+
+### 17. Vipr Open Findings Reconcile Across Tables
+
+- Controls: DCF-18 Vulnerability Scans; DCF-456 Vulnerabilities Identified and Resolved
+- Editor: Builder
+- Description: Every open finding is in the daily open-findings load, in the bulk findings table, and names a host. A failing result is one finding.
+
+Filtering criteria, Inclusion:
+
+```json
+{"all":[
+  {"fact":"recordType","operator":"equal","value":"finding"},
+  {"fact":"generatedAt","operator":"withinLastDays","value":2}
+]}
+```
+
+Condition:
+
+```json
+{"all":[
+  {"fact":"inDailyLoad","operator":"equal","value":true},
+  {"fact":"inFindingsTable","operator":"equal","value":true},
+  {"fact":"assetResolved","operator":"equal","value":true}
+]}
+```
+
+### 18. Vipr Findings Have A Known Severity
+
+- Controls: DCF-18 Vulnerability Scans; DCF-456 Vulnerabilities Identified and Resolved
+- Editor: Builder
+- Description: No finding carries a Vipr severity outside info, low, medium, high and critical.
+
+Filtering criteria, Inclusion:
+
+```json
+{"all":[
+  {"fact":"recordType","operator":"equal","value":"findingPartition"},
+  {"fact":"severity","operator":"equal","value":"unknown"},
+  {"fact":"generatedAt","operator":"withinLastDays","value":2}
+]}
+```
+
+Condition:
+
+```json
+{"all":[
+  {"fact":"itemCount","operator":"equal","value":0}
+]}
+```
+
+### 19. Vipr Records Are Unique, Mapped And Reconciled
+
+- Controls: DCF-18 Vulnerability Scans; DCF-456 Vulnerabilities Identified and Resolved
+- Editor: Builder
+- Description: No conflicting duplicates were rejected, every open finding names a host, and the daily open-findings load and the bulk findings table agree.
+
+Filtering criteria, Inclusion:
+
+```json
+{"all":[
+  {"fact":"recordType","operator":"equal","value":"scanSummary"},
+  {"fact":"generatedAt","operator":"withinLastDays","value":2}
+]}
+```
+
+Condition:
+
+```json
+{"all":[
+  {"fact":"rejectedCount","operator":"equal","value":0},
+  {"fact":"findingsWithoutAssetCount","operator":"equal","value":0},
+  {"fact":"openFindingsNotInDailyLoadCount","operator":"equal","value":0},
+  {"fact":"dailyLoadOnlyFindingCount","operator":"equal","value":0}
+]}
+```
+
+### 20. Vipr Ignored Findings Have a Recorded Source
 
 - Controls: None (diagnostic)
 - Editor: Builder
@@ -441,9 +657,9 @@ Condition:
 ]}
 ```
 
-### 13. Vipr Ignored Findings Have an Owner
+### 21. Vipr Ignored Findings Have an Owner
 
-- Controls: DCF-15 Name to confirm in tenant; DCF-17 Name to confirm in tenant; DCF-183 Name to confirm in tenant
+- Controls: DCF-15 Name to confirm in tenant; DCF-17 Name to confirm in tenant; DCF-183 Vulnerability Management
 - Editor: Builder
 - Description: Every ignored finding with a recorded source has a remediation or security owner.
 
@@ -463,9 +679,9 @@ Condition:
 ]}
 ```
 
-### 14. Vipr Manual Ignores Have a Rationale
+### 22. Vipr Manual Ignores Have a Rationale
 
-- Controls: DCF-15 Name to confirm in tenant; DCF-17 Name to confirm in tenant; DCF-183 Name to confirm in tenant
+- Controls: DCF-15 Name to confirm in tenant; DCF-17 Name to confirm in tenant; DCF-183 Vulnerability Management
 - Editor: Advanced
 - Description: Every finding ignored by a person has a written rationale. An automation rule is its own rationale.
 - Note: The list holds the first 1000 manual ignores; the count covers all of them.

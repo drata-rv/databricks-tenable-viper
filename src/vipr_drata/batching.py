@@ -1,5 +1,6 @@
 import json
 import math
+import re
 import zlib
 from collections import Counter
 from datetime import timedelta
@@ -17,18 +18,24 @@ MAX_ITEM_RECORDS_LIMIT = 100_000
 MAX_PARTITIONS = 256
 MAX_RECORD_BYTES_LIMIT = 4_500_000
 TRISTATE = ("open", "ignored", "hasTicket", "missingTicket", "slaBreached", "severityChanged", "closedAfterSla",
-            "isActive", "viprLastSeenStale", "tenableScanStale")
+            "isActive", "viprLastSeenStale", "tenableScanStale", "severityBelowCvss")
 CVE_CAP = 25
 MAX_IGNORE_RULES = 200
 MAX_MANUAL_IGNORES = 1000
 TEXT_CAP = 200
-TEXT_KEYS = ("displayId", "assetName", "name", "assetId", "toolSeverities")
+TEXT_KEYS = ("displayId", "assetName", "name", "assetId", "toolSeverities", "ticketKey", "owningTeam", "softwareName",
+             "remediationType")
 FINDING_KEYS = ("id", "displayId", "viprSeverity", "scannerSeverity", "severityChanged", "severityDirection",
                 "toolSeverities", "open", "ignored", "hasTicket", "missingTicket", "slaDate", "slaBreached",
                 "closedAfterSla", "firstSeen", "closedAt", "assetId", "assetName", "cves", "cveCount")
+ITEM_FINDING_KEYS = FINDING_KEYS + (
+    "lastSeen", "daysSinceSeen", "viprLastSeenStale", "slaDaysRemaining", "riskScore", "cvssScore", "cvssSeverity",
+    "severityBelowCvss", "ticketKey", "owningTeam", "softwareName", "remediationType", "assetType", "assetResolved",
+    "inDailyLoad", "inFindingsTable", "hasOwner")
 ASSET_KEYS = ("id", "name", "assetType", "isActive", "lastSeen", "daysSinceSeen", "viprLastSeenStale",
-              "openFindingsCount", "tenableMatch", "tenableLastScan", "tenableDaysSinceScan", "tenableScanStale",
-              "tenableLastAuthenticatedScan")
+              "openFindingsCount", "hostOpenCriticalCount", "hostOpenHighCount", "hostSlaBreachedCount",
+              "hostMissingTicketCount", "assetPriority", "assetRiskScore", "tenableMatch", "tenableLastScan",
+              "tenableDaysSinceScan", "tenableScanStale", "tenableLastAuthenticatedScan")
 
 
 def partition_of(key, partitions):
@@ -74,13 +81,13 @@ def compact(item, keys):
     return out
 
 
-def finding_item(f):
+def finding_item(f, keys=FINDING_KEYS):
     item = dict(f)
     cves = [str(c).strip() for c in (item.get("cves") or [])
             if isinstance(c, (str, int)) and not isinstance(c, bool) and str(c).strip().lower() not in ("", "null", "none")]
-    item["cveCount"] = len(cves)
+    item["cveCount"] = max(len(cves), item.get("cveCount") or 0)
     item["cves"] = cves[:CVE_CAP]
-    return compact(item, FINDING_KEYS)
+    return compact(item, keys)
 
 
 def asset_item(a):
@@ -128,6 +135,18 @@ def asset_counts(assets):
     }
 
 
+def reconciliation_counts(findings):
+    open_f = [f for f in findings if f.get("open") is True]
+    return {
+        "dailyLoadFindingCount": _count(findings, "inDailyLoad"),
+        "openFindingsNotInDailyLoadCount": sum(1 for f in open_f if f.get("inDailyLoad") is False),
+        "dailyLoadOnlyFindingCount": sum(1 for f in findings if f.get("inFindingsTable") is False),
+        "findingsWithoutAssetCount": sum(1 for f in open_f if f.get("assetResolved") is False),
+        "staleFindingCount": _count(open_f, "viprLastSeenStale"),
+        "severityBelowCvssCount": _count(open_f, "severityBelowCvss"),
+    }
+
+
 def freshness(now, source_dates, max_source_age_days):
     dates = list(source_dates.values())
     oldest = None if not dates or any(d is None for d in dates) else min(dates)
@@ -139,17 +158,19 @@ def freshness(now, source_dates, max_source_age_days):
 
 
 def _summary(findings, assets, *, stamp, source_dates, finding_partitions, asset_partitions, closed_excluded, ignored_excluded,
-             rejected, omitted=(0, 0)):
+             rejected, omitted=(0, 0), full=None):
     return {
         "id": "%s-summary" % RECORD_PREFIX, "recordType": "scanSummary", "displayName": "Vipr Scan Summary", **stamp,
         "findingsSourceAsOf": _iso(source_dates.get("findings")), "assetsSourceAsOf": _iso(source_dates.get("assets")),
         "tenableSourceAsOf": _iso(source_dates.get("tenable_assets")),
+        "dailyLoadSourceAsOf": _iso(source_dates.get("open_findings")),
         "findingPartitionCount": sum(finding_partitions.values()), "assetPartitionCount": asset_partitions,
         "findingCount": len(findings), **finding_counts(findings),
         "severityChangedCount": _count(findings, "severityChanged"),
         "closedFindingsExcludedCount": closed_excluded, "ignoredFindingsExcludedCount": ignored_excluded,
         "rejectedCount": rejected,
         "findingRecordsOmittedCount": omitted[0], "assetRecordsOmittedCount": omitted[1],
+        **reconciliation_counts(full if full is not None else findings),
         "assetCount": len(assets), **asset_counts(assets),
     }
 
@@ -200,8 +221,13 @@ def item_key(item_id):
     return str(item_id).rsplit("____", 1)[-1]
 
 
-def _record_id(kind, item, seen):
-    key = item_key(item["id"])
+def _slug(text):
+    return re.sub(r"[^A-Za-z0-9._-]+", "-", str(text or "")).strip("-")[:100]
+
+
+def _record_id(kind, item, seen, name=None):
+    # the name in the id is what a failing result shows first
+    key = _slug(name) or item_key(item["id"])
     if (kind, key) in seen:
         key = "%s-%08x" % (key, zlib.crc32(str(item["id"]).encode("utf-8")))
     seen.add((kind, key))
@@ -212,14 +238,14 @@ def finding_record(item, stamp, seen):
     sev = severity_of(item)
     host = item.get("assetName") or "no asset"
     body = {k: v for k, v in item.items() if k not in ("id", "viprSeverity")}
-    return {"id": _record_id("finding", item, seen), "recordType": "finding",
+    return {"id": _record_id("finding", item, seen, item.get("displayId")), "recordType": "finding",
             "displayName": _cap("%s - %s - %s" % (item.get("displayId") or item_key(item["id"])[:12], sev.capitalize(), host)),
             "viprId": item["id"], "severity": sev, **stamp, **body}
 
 
 def asset_record(item, stamp, seen):
     body = {("hostOpenFindingCount" if k == "openFindingsCount" else k): v for k, v in item.items() if k != "id"}
-    return {"id": _record_id("asset", item, seen), "recordType": "asset",
+    return {"id": _record_id("asset", item, seen, item.get("name")), "recordType": "asset",
             "displayName": _cap("%s - %s" % (item.get("name") or item_key(item["id"])[:12], item.get("assetType") or "asset")),
             "viprId": item["id"], **stamp, **body}
 
@@ -237,8 +263,10 @@ def _needs_attention(asset):
 
 
 def select_item_assets(assets, findings):
-    held = {f.get("assetId") for f in findings}
-    chosen = [a for a in assets if _needs_attention(a) or a["id"] in held]
+    held = {f.get("assetId") for f in findings} - {None}
+    held_names = {str(f["assetName"]).strip().lower() for f in findings if f.get("assetName")}
+    chosen = [a for a in assets if _needs_attention(a) or a["id"] in held
+              or str(a.get("name") or "").strip().lower() in held_names]
     return sorted(chosen, key=lambda a: (not _needs_attention(a), a["id"]))
 
 
@@ -258,7 +286,7 @@ def build_records(findings, assets, *, now, finding_partitions=None, asset_parti
     if asset_partitions < 1 or any(n < 1 for n in finding_partitions.values()):
         raise ConfigError("partition counts must be >= 1")
     cutoff = now - timedelta(days=closed_lookback_days)
-    kept, excluded, ignored = [], 0, []
+    kept, full, excluded, ignored = [], [], 0, []
     for f in findings:
         if f.get("ignored") is True:
             ignored.append(f)
@@ -268,6 +296,7 @@ def build_records(findings, assets, *, now, finding_partitions=None, asset_parti
             excluded += 1
         else:
             kept.append(finding_item(f))
+            full.append(f)
     asset_items = [asset_item(a) for a in assets]
     by_severity = {sev: [] for sev in SEVERITIES}
     for it in kept:
@@ -278,14 +307,15 @@ def build_records(findings, assets, *, now, finding_partitions=None, asset_parti
                               for sev in SEVERITIES}
         asset_partitions = auto_partitions(asset_items, asset_partitions, target, "assets")
     stamp = freshness(now, source_dates or {}, max_source_age_days)
-    item_findings = select_item_findings(kept, item_severities) if max_item_records else []
+    item_findings = select_item_findings(full, item_severities) if max_item_records else []
     item_assets = select_item_assets(asset_items, item_findings) if max_item_records else []
     keep_findings = item_findings[:max_item_records]
-    keep_assets = item_assets[:max(max_item_records - len(keep_findings), 0)]
+    keep_assets = item_assets[:max_item_records]
     omitted = (len(item_findings) - len(keep_findings), len(item_assets) - len(keep_assets))
     records = [_summary(kept, asset_items, stamp=stamp, source_dates=source_dates or {},
                         finding_partitions=finding_partitions, asset_partitions=asset_partitions,
-                        closed_excluded=excluded, ignored_excluded=len(ignored), rejected=rejected, omitted=omitted),
+                        closed_excluded=excluded, ignored_excluded=len(ignored), rejected=rejected, omitted=omitted,
+                        full=full),
                ignore_record(ignored, stamp)]
     for sev in SEVERITIES:
         n = finding_partitions.get(sev, DEFAULT_FINDING_PARTITIONS[sev])
@@ -302,7 +332,8 @@ def build_records(findings, assets, *, now, finding_partitions=None, asset_parti
             **stamp, "partition": i, "partitionCount": asset_partitions, "itemCount": len(grp),
             **asset_counts(grp), "assets": grp})
     seen = set()
-    records += [finding_record(f, stamp, seen) for f in keep_findings] + [asset_record(a, stamp, seen) for a in keep_assets]
+    records += [finding_record(finding_item(f, ITEM_FINDING_KEYS), stamp, seen) for f in keep_findings]
+    records += [asset_record(a, stamp, seen) for a in keep_assets]
     for r in records:  # Drata rejects bodies over 5 MB
         size = size_of(r)
         if size > max_record_bytes:

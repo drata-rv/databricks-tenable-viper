@@ -25,7 +25,25 @@
         "null"
       ]
     },
+    "assetPriority": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
     "assetRecordsOmittedCount": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "assetResolved": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "assetRiskScore": {
       "type": [
         "integer",
         "null"
@@ -39,6 +57,18 @@
       "items": {
         "type": "object",
         "properties": {
+          "assetPriority": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "assetRiskScore": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "assetType": {
             "type": [
               "string",
@@ -46,6 +76,30 @@
             ]
           },
           "daysSinceSeen": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "hostMissingTicketCount": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "hostOpenCriticalCount": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "hostOpenHighCount": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "hostSlaBreachedCount": {
             "type": [
               "integer",
               "null"
@@ -162,6 +216,36 @@
       "items": {
         "type": "string"
       }
+    },
+    "cvssScore": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "cvssSeverity": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "dailyLoadFindingCount": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "dailyLoadOnlyFindingCount": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "dailyLoadSourceAsOf": {
+      "type": [
+        "string",
+        "null"
+      ]
     },
     "daysSinceSeen": {
       "type": [
@@ -334,6 +418,12 @@
         "null"
       ]
     },
+    "findingsWithoutAssetCount": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
     "firstSeen": {
       "type": [
         "string",
@@ -346,13 +436,43 @@
         "null"
       ]
     },
+    "hasOwner": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
     "hasTicket": {
       "type": [
         "boolean",
         "null"
       ]
     },
+    "hostMissingTicketCount": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "hostOpenCriticalCount": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
     "hostOpenFindingCount": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "hostOpenHighCount": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "hostSlaBreachedCount": {
       "type": [
         "integer",
         "null"
@@ -429,6 +549,18 @@
     "inactiveAssetCount": {
       "type": [
         "integer",
+        "null"
+      ]
+    },
+    "inDailyLoad": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "inFindingsTable": {
+      "type": [
+        "boolean",
         "null"
       ]
     },
@@ -524,6 +656,12 @@
         "null"
       ]
     },
+    "openFindingsNotInDailyLoadCount": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
     "openMissingTicketCount": {
       "type": [
         "integer",
@@ -548,6 +686,12 @@
         "null"
       ]
     },
+    "owningTeam": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "partition": {
       "type": [
         "integer",
@@ -569,6 +713,18 @@
         "null"
       ]
     },
+    "remediationType": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "riskScore": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
     "scannerSeverity": {
       "type": [
         "string",
@@ -578,6 +734,18 @@
     "severity": {
       "type": [
         "string",
+        "null"
+      ]
+    },
+    "severityBelowCvss": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "severityBelowCvssCount": {
+      "type": [
+        "integer",
         "null"
       ]
     },
@@ -611,6 +779,18 @@
         "null"
       ]
     },
+    "slaDaysRemaining": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "softwareName": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "sourceAgeDays": {
       "type": [
         "integer",
@@ -630,6 +810,12 @@
       ]
     },
     "staleAssetCount": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "staleFindingCount": {
       "type": [
         "integer",
         "null"
@@ -680,6 +866,12 @@
     "tenableUnmatchedAssetCount": {
       "type": [
         "integer",
+        "null"
+      ]
+    },
+    "ticketKey": {
+      "type": [
+        "string",
         "null"
       ]
     },
