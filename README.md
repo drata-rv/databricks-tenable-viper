@@ -11,15 +11,24 @@ A run submits batched records.
 | `vipr-summary` | `scanSummary` | freshness, counts, source dates |
 | `vipr-ignores` | `ignoreSummary` | ignored findings by source: counts, `ignoreRules[]`, `manualIgnores[]` |
 | `vipr-findings-<severity>-NNN` | `findingPartition` | one severity, counts, `findings[]` |
-| `vipr-assets-NNN` | `assetPartition` | counts, `assets[]` |
-| `vipr-finding-<id>` | `finding` | one open finding, every field top-level; named `SILK-1234567 - High - host` |
-| `vipr-asset-<id>` | `asset` | one asset that is stale, inactive or holds an open finding in scope; named `host - type` |
+| `vipr-assets-NNN` | `assetPartition` | counts, `assets[]` of hosts with open findings |
+| `vipr-finding-<SILK id>` | `finding` | one open finding, every field top-level; named `SILK-1234567 - High - host` |
+| `vipr-asset-<host name>` | `asset` | one host that is stale, inactive or holds an open finding in scope; named `host - type` |
 
 Severities: `critical high medium low info unknown`. NNN starts at 001. Items are assigned to a partition by a stable hash of their id. Empty partitions are still sent. Partition counts grow in powers of two to keep each record near half of `MAX_RECORD_BYTES`. Closed findings older than `CLOSED_LOOKBACK_DAYS` are omitted. Ignored findings are not sent as items; `vipr-ignores` counts them by source (automation rule or person), owner and rationale, lists each rule with its count, and lists manual ignores (up to 1000).
 
-`finding` records cover open findings of `ITEM_SEVERITIES` and `asset` records the assets that need attention, so a failing test result names the finding or host. Per-item records are capped at `MAX_ITEM_RECORDS`, most urgent first; the summary counts what was left out (`findingRecordsOmittedCount`, `assetRecordsOmittedCount`). Records of items that close are not deleted by `upsert`; tests ignore them through a `generatedAt` filter, and `--push-mode session` removes them.
+`finding` records cover open findings of `ITEM_SEVERITIES` and `asset` records the hosts that need attention, so a failing test result names the finding or host. Findings and hosts are each capped at `MAX_ITEM_RECORDS`, most urgent first; the summary counts what was left out (`findingRecordsOmittedCount`, `assetRecordsOmittedCount`). Records of items that close are not deleted by `upsert`; tests ignore them through a `generatedAt` filter, and `--push-mode session` removes them.
 
 Every record carries `generatedAt`, `sourceAsOf`, `sourceAgeDays` and `sourceFresh`. Partition records carry scalar counts (`openSlaBreachedCount`, `openMissingTicketCount`, `staleAssetCount`) for the guided test builder; the arrays serve Advanced-editor tests.
+
+## Sources
+
+`t_vipr_all_open_findings` is the daily load of what is open: severity, host name, `last_seen`, SLA, ticket key, CVSS, risk score and owning team. It is read from the latest batch, sits beside `VIPR_FINDINGS_TABLE` (override with `VIPR_OPEN_FINDINGS_TABLE`), and once configured it is required. The bulk tables enrich it:
+
+- `t_vipr_all_findings`: closed findings, ignores, scanner severity and the SILK id, joined on `display_name` = `finding_display_id`.
+- `t_vipr_all_assets`: whether a host is active and its priority, joined through the finding's asset id. Its `last_seen` is not used.
+
+A host is a name in the daily load; its last-seen date is its newest open finding. A finding counts as ticketed when either source records a ticket. Hosts and findings the two sources disagree about are counted on the summary: `openFindingsNotInDailyLoadCount`, `dailyLoadOnlyFindingCount`, `findingsWithoutAssetCount`. Without a daily-load table the run falls back to the bulk tables alone.
 
 Schema: [`schemas/vipr_unified.schema.json`](schemas/vipr_unified.schema.json). Tests: [`custom-tests/README.md`](custom-tests/README.md).
 
@@ -56,15 +65,16 @@ Environment variables; blank means default. All reach the Databricks job.
 | `FINDING_PARTITIONS` | `{"critical":1,"high":2,"medium":4,"low":4,"info":1,"unknown":1}` | minimum partitions per severity, 1-256 |
 | `ASSET_PARTITIONS` | `4` | minimum asset partitions, 1-256 |
 | `ITEM_SEVERITIES` | `critical,high` | severities that get one record per open finding |
-| `MAX_ITEM_RECORDS` | `20000` | cap on per-finding and per-asset records, 0 disables them |
+| `MAX_ITEM_RECORDS` | `20000` | cap on per-finding records and on per-host records, 0 disables them |
 | `MAX_RECORD_BYTES` | `4000000` | record size limit, 100000-4500000 |
 | `CLOSED_LOOKBACK_DAYS` | `90` | closed findings older than this are omitted |
 | `MAX_SOURCE_AGE_DAYS` | `3` | `sourceFresh` is false when the oldest source table is older |
-| `SCAN_STALE_DAYS` | `7` | asset staleness window |
+| `SCAN_STALE_DAYS` | `7` | a finding or host is stale when its last-seen date is older |
 | `MIN_FINDINGS`, `MIN_ASSETS` | `1` | abort when fewer remain after the lookback |
 | `MAX_REJECT_RATIO` | `0.05` | abort when rejected/total exceeds it; off with `--local` |
 | `SCANNER_TOOL` | `tenable` | `tool_severity` key compared with Vipr severity |
 | `SCANNER_SEVERITY_MAP` | | JSON map of numeric tool values, e.g. `{"1":"low","2":"medium"}` |
+| `VIPR_OPEN_FINDINGS_TABLE` | next to `VIPR_FINDINGS_TABLE` | daily open-findings load |
 | `TENABLE_ASSETS_TABLE` | | optional Tenable scan evidence |
 
 ## Drata
@@ -85,9 +95,9 @@ To use a Databricks CLI login instead, run `databricks auth login --host <url> -
 
 Serverless has no PyPI access: `vendor/` holds the pure-Python wheels for `databricks-sdk` and `requests`, installed by `databricks.yml`. Refresh with `pip download -d vendor --only-binary=:all: --platform any --python-version 3.12 databricks-sdk==0.40.0 'requests>=2.31,<3'`. `python-dotenv` is an extra for local `.env` loading.
 
-Deploy: bump `version` in `pyproject.toml`, then `databricks bundle deploy -t test|prod`. Prod needs `findings_table`, `assets_table`, `run_as` and `workspace.host`.
+Deploy: bump `version` in `pyproject.toml`, then `databricks bundle deploy -t test|prod`. Prod needs `findings_table`, `assets_table`, `run_as` and `workspace.host`; the daily-load table follows `findings_table`.
 
-Missing access degrades instead of aborting: a denied secret scope falls back to the job identity for SQL; an optional table (`TENABLE_ASSETS_TABLE`) without access is skipped with `extract table.skipped`; a denied Drata key still builds and writes the records, then logs `drata push.skipped` and exits 1. Required tables without access are all listed in one run (`extract table.failed`).
+Missing access degrades instead of aborting: a denied secret scope falls back to the job identity for SQL; an optional table (`TENABLE_ASSETS_TABLE`) without access is skipped with `extract table.skipped`, but the daily load, once configured, is required; a denied Drata key still builds and writes the records, then logs `drata push.skipped` and exits 1. Required tables without access are all listed in one run (`extract table.failed`).
 
 `_profile.json` explains null fields: tool severity keys and values, asset join outcomes, null counts.
 

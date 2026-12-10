@@ -39,17 +39,17 @@ def test_cli_profile_exact_counts(tmp_path, capsys):
     out = tmp_path / "out"
     assert cli.main(["--local", "--local-data", str(tmp_path / "d"), "--output-dir", str(out)]) == 0
     p = json.load(open(out / "_profile.json"))
-    assert p["raw_rows"] == {"findings": 7, "assets": 5, "tenable_assets": 3}
+    assert p["raw_rows"] == {"findings": 7, "assets": 5, "open_findings": 6, "tenable_assets": 3}
     assert p["raw_tool_severity"]["rows"] == {"parsed": 6, "empty_map": 1}
     assert p["raw_tool_severity"]["keys"] == {"tenable": 6}
     assert p["raw_tool_severity"]["values"]["tenable"] == {"high": 2, "medium": 1, "low": 2, "critical": 1}
     assert p["raw_asset_resolution"] == {"resolved": 5, "conflicting_duplicates": 1, "no_asset_row": 1}
     assert p["unmatched_asset_id_samples"] == ["a-missing"]
-    assert p["findings_null"]["scannerSeverity"] == 1 and p["tenable_match"]["matched"] == 1
+    assert p["findings_null"]["scannerSeverity"] == 2 and p["tenable_match"]["matched"] == 1
     assert p["null_counts"]["findings"]["closed_timestamp"] == 6
-    assert "profile summary raw_findings=7 scanner_severity_null=1" in capsys.readouterr().out
+    assert "profile summary raw_findings=7 raw_open_findings=6 scanner_severity_null=2" in capsys.readouterr().out
     dumped = json.dumps(p)
-    for leaked in ("f-001", "host-one", "CVE-2026-0001", "VIPR-001"):
+    for leaked in ("f-001", "host-one", "CVE-2026-0001", "VIPR-001", "host-ghost", "SEC-001"):
         assert leaked not in dumped
 
 

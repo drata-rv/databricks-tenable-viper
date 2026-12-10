@@ -288,8 +288,8 @@ def test_170k_scale_stays_within_limits():
     parts = [r for r in recs if r["recordType"] not in ITEM_TYPES]
     assert 14 <= len(parts) <= 120 and max(size_of(r) for r in recs) < 3_000_000
     assert sum(r["itemCount"] for r in recs if r["recordType"] == "findingPartition") == 170_000
-    assert sum(r["recordType"] == "finding" for r in recs) == 20_000 and not any(r["recordType"] == "asset" for r in recs)
-    assert (recs[0]["findingRecordsOmittedCount"], recs[0]["assetRecordsOmittedCount"]) == (48_000, 8_000)
+    assert sum(r["recordType"] == "finding" for r in recs) == 20_000 and sum(r["recordType"] == "asset" for r in recs) == 8_000
+    assert (recs[0]["findingRecordsOmittedCount"], recs[0]["assetRecordsOmittedCount"]) == (48_000, 0)
 
 
 SLA_TEST = {"all": [{"fact": "findings", "operator": "all", "value": {"any": [

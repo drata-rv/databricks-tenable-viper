@@ -18,7 +18,9 @@ ONE = {sev: 1 for sev in SEVERITIES}
 
 def F(i, sev, **kw):
     row = {"id": "f%d" % i, "viprSeverity": sev, "open": True, "hasTicket": True, "missingTicket": False,
-           "slaBreached": False, "firstSeen": (NOW - timedelta(days=5)).isoformat()}
+           "slaBreached": False, "firstSeen": (NOW - timedelta(days=5)).isoformat(), "hasOwner": True,
+           "slaDate": (NOW + timedelta(days=10)).isoformat(), "viprLastSeenStale": False, "cvssScore": 7.5,
+           "severityBelowCvss": False, "inDailyLoad": True, "inFindingsTable": True, "assetResolved": True}
     row.update(kw)
     return row
 
@@ -39,8 +41,18 @@ MIXED = records(
      F(2, "critical", hasTicket=False, missingTicket=True), F(3, "high", slaBreached=None),
      F(4, "high", open=False), F(5, "medium", slaBreached=True), F(6, "low")],
     [{"id": "a1", "viprLastSeenStale": True, "isActive": True}, {"id": "a2", "viprLastSeenStale": False, "isActive": True}])
-HOST = {"id": "a1", "viprLastSeenStale": False, "isActive": True}
-CLEAN = records([F(1, "critical", assetId="a1"), F(2, "high"), F(3, "medium"), F(4, "low")], [HOST])
+HOST = {"id": "a1", "viprLastSeenStale": False, "isActive": True, "hostOpenCriticalCount": 1, "hostSlaBreachedCount": 0}
+CLEAN = records([F(1, "critical", assetId="a1"), F(2, "high", severityChanged=True), F(3, "medium"), F(4, "low")], [HOST])
+OLD = (NOW - timedelta(days=40)).isoformat()
+RECONCILE = records(
+    [F(1, "critical", assetId="a1"), F(2, "critical", assetId="a2", inDailyLoad=False, firstSeen=OLD),
+     F(3, "high", inFindingsTable=False), F(4, "high", assetResolved=False), F(5, "high", cvssScore=9.5, severityBelowCvss=True),
+     F(6, "high", viprLastSeenStale=True), F(7, "high", severityChanged=True, hasOwner=False),
+     F(8, "high", severityChanged=True, slaDate=None), F(9, "weird")],
+    [{"id": "a1", "viprLastSeenStale": False, "isActive": True, "hostOpenCriticalCount": 2, "hostSlaBreachedCount": 1},
+     {"id": "a2", "viprLastSeenStale": False, "isActive": True, "hostOpenCriticalCount": 1, "hostSlaBreachedCount": 0},
+     {"id": "a3", "viprLastSeenStale": False, "isActive": True, "hostOpenCriticalCount": 0, "hostSlaBreachedCount": 0}])
+EVERY = {"finding-f%d" % i: True for i in range(1, 9)}
 
 
 @pytest.mark.parametrize("test", CATALOG, ids=lambda t: t["id"])
@@ -89,6 +101,34 @@ def test_tests_score_the_expected_partitions_on_mixed_data(test_id, expected):
     assert scoped(BY_ID[test_id], MIXED) == expected
 
 
+@pytest.mark.parametrize("test_id, expected", [
+    ("finding-seen-recently", dict(EVERY, **{"finding-f6": False})),
+    ("critical-patched-in-30-days", {"finding-f1": True, "finding-f2": False}),
+    ("critical-hosts-within-sla", {"asset-a1": False, "asset-a2": True}),
+    ("severity-not-below-cvss", dict(EVERY, **{"finding-f5": False})),
+    ("severity-change-governed", {"finding-f7": False, "finding-f8": False}),
+    ("finding-reconciled", dict(EVERY, **{"finding-f2": False, "finding-f3": False, "finding-f4": False})),
+    ("severity-known", {"findings-unknown-001": False}),
+    ("records-reconcile", {"summary": False}),
+])
+def test_item_and_reconciliation_tests_name_the_failing_finding_or_host(test_id, expected):
+    assert scoped(BY_ID[test_id], RECONCILE) == expected
+
+
+def test_reconciliation_summary_counts_each_gap_once():
+    head = RECONCILE[0]
+    assert (head["openFindingsNotInDailyLoadCount"], head["dailyLoadOnlyFindingCount"], head["findingsWithoutAssetCount"]) == (1, 1, 1)
+    assert head["dailyLoadFindingCount"] == 8 and head["staleFindingCount"] == 1 and head["severityBelowCvssCount"] == 1
+    clean = CLEAN[0]
+    assert clean["openFindingsNotInDailyLoadCount"] == clean["dailyLoadOnlyFindingCount"] == clean["findingsWithoutAssetCount"] == 0
+
+
+def test_hosts_without_an_asset_row_are_not_scored_for_the_active_flag():
+    unresolved = records([F(1, "critical", assetId="a1")], [{"id": "a1", "viprLastSeenStale": True, "isActive": None}])
+    assert scoped(BY_ID["host-active"], unresolved) == {}
+    assert scoped(BY_ID["host-seen-recently"], unresolved) == {"asset-a1": False}
+
+
 def test_ignored_findings_are_not_sla_violations():
     old = (NOW - timedelta(days=60)).isoformat()
     data = records([F(1, "critical", slaBreached=True, ignored=True, firstSeen=old),
@@ -101,7 +141,7 @@ def test_ignored_findings_are_not_sla_violations():
 
 
 def test_every_test_passes_on_clean_data_and_only_the_freshness_test_fails_on_stale_data():
-    stale = records([F(1, "critical", assetId="a1"), F(2, "high"), F(3, "medium"), F(4, "low")], [HOST], age_days=30)
+    stale = records([F(1, "critical", assetId="a1"), F(2, "high", severityChanged=True), F(3, "medium"), F(4, "low")], [HOST], age_days=30)
     for t in CATALOG:
         clean, old = scoped(t, CLEAN), scoped(t, stale)
         assert clean and all(clean.values()), t["id"]

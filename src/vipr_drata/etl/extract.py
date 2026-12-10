@@ -17,22 +17,37 @@ TABLE_REGISTRY = [
         "first_seen", "last_seen", "closed_timestamp", "open_cves", "asset_silk_id", "__date", "__hour")),
     TableSpec("assets", "VIPR_ASSETS_TABLE", "silk_id", True, (
         "silk_id", "name", "asset_type", "is_active", "last_seen", "open_findings_count",
-        "hostnames", "mac_addresses", "__date", "__hour")),
+        "hostnames", "mac_addresses", "priority", "risk_score", "__date", "__hour")),
+    TableSpec("open_findings", "VIPR_OPEN_FINDINGS_TABLE", "display_name", False, (
+        "display_name", "asset_name", "asset_type", "severity", "first_seen", "last_seen", "sla_date",
+        "sla_days_remaining", "ticket_key", "owning_team", "remediation_owner", "security_owner", "risk_score",
+        "max_open_cvss_score", "open_cves_count", "software_name", "remediation_type", "open", "ignored",
+        "__date", "__hour")),
     TableSpec("tenable_assets", "TENABLE_ASSETS_TABLE", "id", False, (
         "id", "hostnames", "fqdns", "mac_addresses", "last_scan_time",
         "last_authenticated_scan_date", "last_seen", "has_agent", "tenable_agent_days_since_active",
         "__date", "__hour")),
 ]
+DAILY_LOAD = "open_findings"
+
+
+def table_name(spec):
+    name = (os.getenv(spec.env_var) or "").strip()
+    if name or spec.label != DAILY_LOAD:
+        return name
+    # the daily load sits beside the bulk findings table
+    bulk = (os.getenv("VIPR_FINDINGS_TABLE") or "").strip()
+    return bulk.replace("t_vipr_all_findings", "t_vipr_all_open_findings") if "t_vipr_all_findings" in bulk else ""
 
 
 def active_specs():
-    return [s for s in TABLE_REGISTRY if s.required or os.getenv(s.env_var)]
+    return [s for s in TABLE_REGISTRY if s.required or table_name(s)]
 
 
 # never SELECT *: __raw is large
 # landing tables keep one copy per ingest batch: latest batch only
 def _pull(client, warehouse_id, spec):
-    table = os.getenv(spec.env_var)
+    table = table_name(spec)
     if not table:
         raise RuntimeError("%s not set" % spec.env_var)
     sql = "SELECT %s FROM %s WHERE %s" % (", ".join(spec.columns), table, latest_batch_clause(table))
@@ -49,7 +64,7 @@ def _pull_checked(client, warehouse_id, spec):
         return _pull(client, warehouse_id, spec)
     except Exception as e:
         reason = classify(e)
-        if spec.required or reason == "error":
+        if spec.required or spec.label == DAILY_LOAD or reason == "error":
             log.error("extract", "table.failed", table=spec.label, reason=reason, error_type=type(e).__name__, detail=str(e)[:300])
             return spec.label, e
         log.warn("extract", "table.skipped", table=spec.label, reason=reason, effect="fields_unavailable")

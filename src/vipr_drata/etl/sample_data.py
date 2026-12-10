@@ -66,7 +66,26 @@ def sample_rows(now=None):
         t("t-2", ["host-two"], 5),
         t("t-3", ["HOST-TWO"], 9),
     ]
-    return {"findings": findings, "assets": assets, "tenable_assets": tenable}
+    def o(i, sev, host, **kw):
+        row = {"display_name": "VIPR-" + i[-3:], "asset_name": host, "asset_type": "host", "severity": sev.title(),
+               "first_seen": _ts(now, 40), "last_seen": _ts(now, 1), "sla_date": _ts(now, -14), "sla_days_remaining": "14",
+               "ticket_key": "SEC-" + i[-3:], "owning_team": "Platform", "remediation_owner": "owner@example.com",
+               "security_owner": None, "risk_score": "70", "max_open_cvss_score": "7.5", "open_cves_count": "1",
+               "software_name": "openssl", "remediation_type": "patch", "open": "true", "ignored": "false"}
+        row.update(kw)
+        row.update(cur)
+        return row
+
+    daily = [
+        o("f-001", "medium", "host-one"),
+        o("f-002", "high", "host-two", ticket_key=None, sla_date=_ts(now, 3), sla_days_remaining="-3", last_seen=_ts(now, 20)),
+        o("f-003", "low", "host-three", max_open_cvss_score="9.8"),
+        o("f-005", "medium", "host-one", display_name="VIPR-005"),
+        o("f-006", "critical", "host-ghost", display_name="VIPR-006"),
+        o("f-099", "high", "host-four", display_name="VIPR-099", max_open_cvss_score=None),  # only in the daily load
+        dict(o("f-001", "critical", "host-one"), **old),  # old batch: must be ignored
+    ]
+    return {"findings": findings, "assets": assets, "open_findings": daily, "tenable_assets": tenable}
 
 
 def write_sample_data(directory, now=None):
@@ -109,6 +128,20 @@ def write_scale_data(directory, n_findings):
                 "silk_id": "nationwide____DedupedHostAsset____%040x" % i, "name": "" if i % 3 == 0 else "host-%06d" % i,
                 "asset_type": "host", "is_active": "true", "last_seen": _ts(now, i % 12), "open_findings_count": str(i % 40),
                 "hostnames": json.dumps(["lapp%06d" % i]), "mac_addresses": json.dumps([]), "__date": today, "__hour": "5"})
+    with open(os.path.join(directory, "open_findings.csv"), "w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=cols["open_findings"])
+        w.writeheader()
+        for i in range(n_findings):
+            if i % 5 == 0:
+                continue
+            w.writerow({
+                "display_name": "SILK-%07d" % i, "asset_name": "" if i % 11 == 0 else "lapp%06d" % (i % n_assets),
+                "asset_type": "host", "severity": sev[i % 5].title(), "first_seen": _ts(now, 400 - i % 300),
+                "last_seen": _ts(now, i % 21), "sla_date": _ts(now, 200 - i % 400), "sla_days_remaining": str(i % 400 - 200),
+                "ticket_key": "SEC-%05d" % i if i % 97 == 0 else "", "owning_team": "team-%d" % (i % 9),
+                "risk_score": str(i % 100), "max_open_cvss_score": "%.1f" % (i % 100 / 10), "open_cves_count": str(i % 4),
+                "software_name": "pkg-%d" % (i % 50), "remediation_type": "patch", "open": "true", "ignored": "false",
+                "__date": today, "__hour": "5"})
     stale = os.path.join(directory, "tenable_assets.csv")
     if os.path.exists(stale):
         os.remove(stale)

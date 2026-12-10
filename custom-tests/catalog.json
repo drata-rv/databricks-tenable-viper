@@ -268,7 +268,7 @@
     "id": "assets-seen-recently",
     "name": "Vipr Assets Seen Recently",
     "editor": "Builder",
-    "description": "Every asset in the Vipr inventory was seen within the stale window.",
+    "description": "Every host with open findings had a finding seen within the stale window.",
     "controls": [
       {
         "id": "DCF-18",
@@ -301,7 +301,7 @@
         }
       ]
     },
-    "note": "The stale window is SCAN_STALE_DAYS (default 7). Assets with no last-seen date are not counted."
+    "note": "Counts hosts with open findings whose newest finding is older than SCAN_STALE_DAYS (default 7)."
   },
   {
     "id": "finding-within-sla",
@@ -320,6 +320,10 @@
       {
         "id": "DCF-456",
         "name": "Vulnerabilities Identified and Resolved"
+      },
+      {
+        "id": "DCF-24",
+        "name": "SLA for Security Bugs"
       }
     ],
     "filter": {
@@ -473,7 +477,7 @@
         }
       ]
     },
-    "note": "Hosts are included when stale, inactive or holding an open finding in scope. The window is SCAN_STALE_DAYS."
+    "note": "A host is a name in the daily open-findings load; its last-seen date is its newest open finding. The window is SCAN_STALE_DAYS."
   },
   {
     "id": "host-active",
@@ -499,6 +503,11 @@
             "fact": "generatedAt",
             "operator": "withinLastDays",
             "value": 2
+          },
+          {
+            "fact": "isActive",
+            "operator": "exist",
+            "value": true
           }
         ]
       }
@@ -509,6 +518,410 @@
           "fact": "isActive",
           "operator": "equal",
           "value": true
+        }
+      ]
+    },
+    "note": "Hosts whose asset row is missing have no active flag and are not scored."
+  },
+  {
+    "id": "finding-seen-recently",
+    "name": "Vipr Open Findings Were Seen Recently",
+    "editor": "Builder",
+    "description": "Every open finding of the chosen severities was seen by Vipr within the stale window. A failing result is one finding.",
+    "controls": [
+      {
+        "id": "DCF-18",
+        "name": "Vulnerability Scans"
+      },
+      {
+        "id": "DCF-456",
+        "name": "Vulnerabilities Identified and Resolved"
+      }
+    ],
+    "filter": {
+      "mode": "inclusion",
+      "evaluator": {
+        "all": [
+          {
+            "fact": "recordType",
+            "operator": "equal",
+            "value": "finding"
+          },
+          {
+            "fact": "generatedAt",
+            "operator": "withinLastDays",
+            "value": 2
+          }
+        ]
+      }
+    },
+    "condition": {
+      "all": [
+        {
+          "fact": "viprLastSeenStale",
+          "operator": "equal",
+          "value": false
+        }
+      ]
+    },
+    "note": "The window is SCAN_STALE_DAYS (default 7). The date is the finding's last_seen in the daily open-findings load."
+  },
+  {
+    "id": "critical-patched-in-30-days",
+    "name": "Vipr Critical Findings Are Remediated Within 30 Days",
+    "editor": "Builder",
+    "description": "No open critical finding is older than 30 days. A failing result is one finding and names it.",
+    "controls": [
+      {
+        "id": "DCF-297",
+        "name": "Critical Patches Installed"
+      },
+      {
+        "id": "DCF-24",
+        "name": "SLA for Security Bugs"
+      }
+    ],
+    "filter": {
+      "mode": "inclusion",
+      "evaluator": {
+        "all": [
+          {
+            "fact": "recordType",
+            "operator": "equal",
+            "value": "finding"
+          },
+          {
+            "fact": "severity",
+            "operator": "equal",
+            "value": "critical"
+          },
+          {
+            "fact": "generatedAt",
+            "operator": "withinLastDays",
+            "value": 2
+          }
+        ]
+      }
+    },
+    "condition": {
+      "all": [
+        {
+          "fact": "firstSeen",
+          "operator": "withinLastDays",
+          "value": 30
+        }
+      ]
+    }
+  },
+  {
+    "id": "critical-hosts-within-sla",
+    "name": "Vipr Hosts With Critical Findings Have No Breached SLAs",
+    "editor": "Builder",
+    "description": "Every host that holds an open critical finding has no open finding past its SLA. A failing result is one host.",
+    "controls": [
+      {
+        "id": "DCF-23",
+        "name": "Security Issues are Prioritized"
+      },
+      {
+        "id": "DCF-24",
+        "name": "SLA for Security Bugs"
+      }
+    ],
+    "filter": {
+      "mode": "inclusion",
+      "evaluator": {
+        "all": [
+          {
+            "fact": "recordType",
+            "operator": "equal",
+            "value": "asset"
+          },
+          {
+            "fact": "generatedAt",
+            "operator": "withinLastDays",
+            "value": 2
+          },
+          {
+            "fact": "hostOpenCriticalCount",
+            "operator": "greaterThan",
+            "value": 0
+          }
+        ]
+      }
+    },
+    "condition": {
+      "all": [
+        {
+          "fact": "hostSlaBreachedCount",
+          "operator": "equal",
+          "value": 0
+        }
+      ]
+    },
+    "note": "hostSlaBreachedCount counts breached open findings of every severity on the host."
+  },
+  {
+    "id": "severity-not-below-cvss",
+    "name": "Vipr Severity Is Not Below The CVSS Band",
+    "editor": "Builder",
+    "description": "No open finding is rated below the band of its highest open CVSS score. A failing result is one finding.",
+    "controls": [
+      {
+        "id": "DCF-23",
+        "name": "Security Issues are Prioritized"
+      },
+      {
+        "id": "DCF-183",
+        "name": "Vulnerability Management"
+      },
+      {
+        "id": "DCF-24",
+        "name": "SLA for Security Bugs"
+      }
+    ],
+    "filter": {
+      "mode": "inclusion",
+      "evaluator": {
+        "all": [
+          {
+            "fact": "recordType",
+            "operator": "equal",
+            "value": "finding"
+          },
+          {
+            "fact": "generatedAt",
+            "operator": "withinLastDays",
+            "value": 2
+          },
+          {
+            "fact": "cvssScore",
+            "operator": "exist",
+            "value": true
+          }
+        ]
+      }
+    },
+    "condition": {
+      "all": [
+        {
+          "fact": "severityBelowCvss",
+          "operator": "equal",
+          "value": false
+        }
+      ]
+    },
+    "note": "Bands: critical 9.0 and up, high 7.0 to 8.9, medium 4.0 to 6.9, low 0.1 to 3.9. Vipr may rate lower with asset context; exclude findings whose downgrade is accepted."
+  },
+  {
+    "id": "severity-change-governed",
+    "name": "Vipr Severity Changes Have An Owner And An SLA",
+    "editor": "Builder",
+    "description": "Every finding whose Vipr severity differs from the scanner's has an owner and an SLA date. A failing result is one finding.",
+    "controls": [
+      {
+        "id": "DCF-23",
+        "name": "Security Issues are Prioritized"
+      },
+      {
+        "id": "DCF-183",
+        "name": "Vulnerability Management"
+      },
+      {
+        "id": "DCF-24",
+        "name": "SLA for Security Bugs"
+      }
+    ],
+    "filter": {
+      "mode": "inclusion",
+      "evaluator": {
+        "all": [
+          {
+            "fact": "recordType",
+            "operator": "equal",
+            "value": "finding"
+          },
+          {
+            "fact": "generatedAt",
+            "operator": "withinLastDays",
+            "value": 2
+          },
+          {
+            "fact": "severityChanged",
+            "operator": "equal",
+            "value": true
+          }
+        ]
+      }
+    },
+    "condition": {
+      "all": [
+        {
+          "fact": "hasOwner",
+          "operator": "equal",
+          "value": true
+        },
+        {
+          "fact": "slaDate",
+          "operator": "exist",
+          "value": true
+        }
+      ]
+    },
+    "note": "Needs SCANNER_TOOL (and SCANNER_SEVERITY_MAP for numeric codes); with no scanner rating no finding is in scope."
+  },
+  {
+    "id": "finding-reconciled",
+    "name": "Vipr Open Findings Reconcile Across Tables",
+    "editor": "Builder",
+    "description": "Every open finding is in the daily open-findings load, in the bulk findings table, and names a host. A failing result is one finding.",
+    "controls": [
+      {
+        "id": "DCF-18",
+        "name": "Vulnerability Scans"
+      },
+      {
+        "id": "DCF-456",
+        "name": "Vulnerabilities Identified and Resolved"
+      }
+    ],
+    "filter": {
+      "mode": "inclusion",
+      "evaluator": {
+        "all": [
+          {
+            "fact": "recordType",
+            "operator": "equal",
+            "value": "finding"
+          },
+          {
+            "fact": "generatedAt",
+            "operator": "withinLastDays",
+            "value": 2
+          }
+        ]
+      }
+    },
+    "condition": {
+      "all": [
+        {
+          "fact": "inDailyLoad",
+          "operator": "equal",
+          "value": true
+        },
+        {
+          "fact": "inFindingsTable",
+          "operator": "equal",
+          "value": true
+        },
+        {
+          "fact": "assetResolved",
+          "operator": "equal",
+          "value": true
+        }
+      ]
+    }
+  },
+  {
+    "id": "severity-known",
+    "name": "Vipr Findings Have A Known Severity",
+    "editor": "Builder",
+    "description": "No finding carries a Vipr severity outside info, low, medium, high and critical.",
+    "controls": [
+      {
+        "id": "DCF-18",
+        "name": "Vulnerability Scans"
+      },
+      {
+        "id": "DCF-456",
+        "name": "Vulnerabilities Identified and Resolved"
+      }
+    ],
+    "filter": {
+      "mode": "inclusion",
+      "evaluator": {
+        "all": [
+          {
+            "fact": "recordType",
+            "operator": "equal",
+            "value": "findingPartition"
+          },
+          {
+            "fact": "severity",
+            "operator": "equal",
+            "value": "unknown"
+          },
+          {
+            "fact": "generatedAt",
+            "operator": "withinLastDays",
+            "value": 2
+          }
+        ]
+      }
+    },
+    "condition": {
+      "all": [
+        {
+          "fact": "itemCount",
+          "operator": "equal",
+          "value": 0
+        }
+      ]
+    }
+  },
+  {
+    "id": "records-reconcile",
+    "name": "Vipr Records Are Unique, Mapped And Reconciled",
+    "editor": "Builder",
+    "description": "No conflicting duplicates were rejected, every open finding names a host, and the daily open-findings load and the bulk findings table agree.",
+    "controls": [
+      {
+        "id": "DCF-18",
+        "name": "Vulnerability Scans"
+      },
+      {
+        "id": "DCF-456",
+        "name": "Vulnerabilities Identified and Resolved"
+      }
+    ],
+    "filter": {
+      "mode": "inclusion",
+      "evaluator": {
+        "all": [
+          {
+            "fact": "recordType",
+            "operator": "equal",
+            "value": "scanSummary"
+          },
+          {
+            "fact": "generatedAt",
+            "operator": "withinLastDays",
+            "value": 2
+          }
+        ]
+      }
+    },
+    "condition": {
+      "all": [
+        {
+          "fact": "rejectedCount",
+          "operator": "equal",
+          "value": 0
+        },
+        {
+          "fact": "findingsWithoutAssetCount",
+          "operator": "equal",
+          "value": 0
+        },
+        {
+          "fact": "openFindingsNotInDailyLoadCount",
+          "operator": "equal",
+          "value": 0
+        },
+        {
+          "fact": "dailyLoadOnlyFindingCount",
+          "operator": "equal",
+          "value": 0
         }
       ]
     }
@@ -559,7 +972,7 @@
       },
       {
         "id": "DCF-183",
-        "name": "Name to confirm in tenant"
+        "name": "Vulnerability Management"
       }
     ],
     "filter": {
@@ -600,7 +1013,7 @@
       },
       {
         "id": "DCF-183",
-        "name": "Name to confirm in tenant"
+        "name": "Vulnerability Management"
       }
     ],
     "filter": {

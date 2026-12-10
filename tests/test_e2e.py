@@ -8,16 +8,30 @@ from datetime import datetime, timezone
 
 from vipr_drata import cli
 
-FINDINGS = [{"silk_id": "f1", "severity": "medium", "tool_severity": '{"tenable": "high"}', "open": "true",
-             "has_ticket": "true", "sla_date": "2999-01-01 00:00:00", "asset_silk_id": "a1"}]
+FINDINGS = [{"silk_id": "f1", "finding_display_id": "SILK-0000001", "severity": "medium",
+             "tool_severity": '{"tenable": "high"}', "open": "true", "has_ticket": "true", "sla_date": "2999-01-01 00:00:00",
+             "asset_silk_id": "a1"}]
 ASSETS = [{"silk_id": "a1", "name": "host1", "is_active": "true", "last_seen": "2000-01-01 00:00:00"}]
+DAILY = [{"display_name": "SILK-0000001", "asset_name": "host1", "severity": "Medium", "open": "true", "ignored": "false",
+          "last_seen": "2000-01-01 00:00:00", "sla_date": "2999-01-01 00:00:00", "sla_days_remaining": "900",
+          "ticket_key": "SEC-1", "max_open_cvss_score": "9.1", "risk_score": "50"}]
+
+
+def routed(findings=None, assets=None, daily=None):
+    def rows(client, wh, sql):
+        if "FROM c.s.t_vipr_all_findings" in sql:
+            return FINDINGS if findings is None else findings
+        if "FROM c.s.t_vipr_all_open_findings" in sql:
+            return DAILY if daily is None else daily
+        return ASSETS if assets is None else assets
+    return rows
 CONN, RES = "11", "12"
 
 
 def fake_run_sql(client, wh, sql):
     assert "SELECT *" not in sql and "__raw" not in sql
     assert "MAX(__date)" in sql
-    return FINDINGS if "FROM c.s.t_vipr_all_findings" in sql else ASSETS
+    return routed()(client, wh, sql)
 
 
 def _env(monkeypatch, tmp_path):
@@ -125,7 +139,7 @@ def test_rejected_items_do_not_block_the_session_replace(monkeypatch, tmp_path):
     monkeypatch.setenv("DRATA_API_KEY", "k")
     bad = FINDINGS + [dict(FINDINGS[0], silk_id="")]
     with mock.patch.object(cli, "get_client_for_env"), \
-            mock.patch("vipr_drata.etl.extract.run_sql", lambda c, w, sql: bad if "FROM c.s.t_vipr_all_findings" in sql else ASSETS), \
+            mock.patch("vipr_drata.etl.extract.run_sql", routed(findings=bad)), \
             mock.patch.object(cli.DrataClient, "list_records", return_value=None), \
             mock.patch.object(cli.DrataClient, "replace_via_session", return_value=(18, [], "complete")) as sess:
         assert cli.main(args + ["--max-reject-ratio", "0.9"]) == 0
@@ -138,6 +152,8 @@ def test_empty_source_aborts_before_any_push(monkeypatch, tmp_path, capsys, whic
     args = _env(monkeypatch, tmp_path)
     monkeypatch.setenv("DRATA_API_KEY", "k")
     def rows(c, w, sql):
+        if "t_vipr_all_open_findings" in sql:
+            return []
         is_findings = "FROM c.s.t_vipr_all_findings" in sql
         return [] if (is_findings == (which == "findings")) else (FINDINGS if is_findings else ASSETS)
     with mock.patch.object(cli, "get_client_for_env"), mock.patch("vipr_drata.etl.extract.run_sql", rows), \
@@ -154,8 +170,9 @@ def test_a_stale_findings_table_is_not_hidden_by_a_fresh_assets_table(monkeypatc
     args = _env(monkeypatch, tmp_path)
     old = [dict(FINDINGS[0], __date="2020-01-01", __hour="3")]
     fresh = [dict(ASSETS[0], __date=datetime.now(timezone.utc).date().isoformat(), __hour="1")]
+    fresh_daily = [dict(DAILY[0], __date=datetime.now(timezone.utc).date().isoformat(), __hour="1")]
     with mock.patch.object(cli, "get_client_for_env"), \
-            mock.patch("vipr_drata.etl.extract.run_sql", lambda c, w, sql: old if "FROM c.s.t_vipr_all_findings" in sql else fresh):
+            mock.patch("vipr_drata.etl.extract.run_sql", lambda c, w, sql: old if "FROM c.s.t_vipr_all_findings" in sql else (fresh_daily if "open_findings" in sql else fresh)):
         assert cli.main(args + ["--dry-run"]) == 0
     s = flatten(json.load(open(tmp_path / "records.json")))["summary"]
     assert s["sourceFresh"] is False and s["findingsSourceAsOf"].startswith("2020-01-01T03") and s["sourceAgeDays"] > 1000
@@ -185,7 +202,7 @@ def test_sizing_settings_reach_the_records(monkeypatch, tmp_path):
     recs = json.load(open(tmp_path / "records.json"))
     assert [r["id"] for r in recs] == ["vipr-summary", "vipr-ignores", "vipr-findings-critical-001", "vipr-findings-high-001", "vipr-findings-medium-001",
                                        "vipr-findings-low-001", "vipr-findings-low-002", "vipr-findings-info-001", "vipr-findings-unknown-001",
-                                       "vipr-assets-001", "vipr-assets-002", "vipr-assets-003", "vipr-asset-a1"]
+                                       "vipr-assets-001", "vipr-assets-002", "vipr-assets-003", "vipr-asset-host1"]
     assert recs[0]["assetPartitionCount"] == 3 and recs[0]["sourceFresh"] is None
     monkeypatch.setenv("CLOSED_LOOKBACK_DAYS", "x")
     assert cli.main(args + ["--dry-run"]) == 2
@@ -224,7 +241,7 @@ def test_reject_ratio_guard_aborts_before_push(monkeypatch, tmp_path):
     monkeypatch.setenv("DRATA_API_KEY", "k")
     bad = [dict(FINDINGS[0], silk_id="")] * 3 + FINDINGS
     with mock.patch.object(cli, "get_client_for_env"), \
-            mock.patch("vipr_drata.etl.extract.run_sql", lambda c, w, sql: bad if "FROM c.s.t_vipr_all_findings" in sql else ASSETS), \
+            mock.patch("vipr_drata.etl.extract.run_sql", routed(findings=bad)), \
             mock.patch.object(cli, "DrataClient") as DC:
         assert cli.main(args) == 2
     DC.assert_not_called()
@@ -279,7 +296,7 @@ def test_local_mode_runs_without_databricks(tmp_path):
     rej = json.load(open(out / "_rejected.json"))
     assert f["f-001"]["viprSeverity"] == "medium" and f["f-001"]["severityDirection"] == "downgraded"
     assert f["f-002"]["slaBreached"] and f["f-002"]["missingTicket"]
-    assert f["f-005"]["severityChanged"] is None and f["f-006"].get("assetName") is None
+    assert f["f-005"]["severityChanged"] is None and f["f-006"]["assetName"] == "host-ghost"
     assert a["a-001"]["tenableMatch"] == "matched" and a["a-002"]["tenableMatch"] == "ambiguous"
     assert a["a-002"]["viprLastSeenStale"] is True and "a-004" not in a
     assert {(r["resource"], r["reason"]) for r in rej} == {
@@ -317,5 +334,5 @@ def test_local_rows_generates_scale_data_in_its_own_directory(tmp_path, capsys):
     assert (base / "scale" / "findings.csv").exists() and not (base / "findings.csv").exists()
     recs = json.load(open(tmp_path / "o" / "records.json"))
     parts = [r for r in recs if r["recordType"] not in ("finding", "asset")]
-    assert 19 <= len(parts) <= 40 and recs[0]["findingCount"] <= 2000 and recs[0]["assetCount"] == 250
+    assert 19 <= len(parts) <= 40 and recs[0]["findingCount"] <= 2000 and recs[0]["assetCount"] == 200
     assert "records=%d" % len(recs) in capsys.readouterr().out
