@@ -81,7 +81,7 @@ Environment variables; blank means default. All reach the Databricks job.
 
 1. Create a Custom connection from `schemas/vipr_unified.schema.json`; display name key `displayName`.
 2. Set `DRATA_CONNECTION_ID`, `DRATA_RESOURCE_ID`, `DRATA_API_KEY` (`DRATA_API_KEY_PROD` with `--drata-prod`).
-3. Build the tests in [`custom-tests/README.md`](custom-tests/README.md).
+3. Create the test drafts once with `python custom-tests/create_drafts.py` (needs a key with Create Custom Monitor and List Custom Connections; `--dry-run` validates only), then run, publish and map them in the Drata app. The tests are in [`custom-tests/README.md`](custom-tests/README.md).
 
 Resource id: `GET /public/v2/custom-connections/{id}?expand[]=customResources`, `customResources[0].id`.
 
