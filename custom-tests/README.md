@@ -298,14 +298,14 @@ Condition:
 
 - Controls: DCF-18 Vulnerability Scans
 - Editor: Builder
-- Description: Every host with open findings had a finding seen within the stale window.
-- Note: Counts hosts with open findings whose newest finding is older than SCAN_STALE_DAYS (default 7).
+- Description: Every host that needs attention was seen within the stale window. A failing result is one host and names it.
+- Note: A host is a name in the daily open-findings load; its last-seen date is its newest open finding. The window is SCAN_STALE_DAYS.
 
 Filtering criteria, Inclusion:
 
 ```json
 {"all":[
-  {"fact":"recordType","operator":"equal","value":"assetPartition"},
+  {"fact":"recordType","operator":"equal","value":"asset"},
   {"fact":"generatedAt","operator":"withinLastDays","value":2}
 ]}
 ```
@@ -314,7 +314,7 @@ Condition:
 
 ```json
 {"all":[
-  {"fact":"staleAssetCount","operator":"equal","value":0}
+  {"fact":"viprLastSeenStale","operator":"equal","value":false}
 ]}
 ```
 
@@ -390,31 +390,7 @@ Condition:
 ]}
 ```
 
-### 10. Vipr Hosts Seen Recently
-
-- Controls: DCF-18 Vulnerability Scans
-- Editor: Builder
-- Description: Every host that needs attention was seen within the stale window. A failing result is one host and names it.
-- Note: A host is a name in the daily open-findings load; its last-seen date is its newest open finding. The window is SCAN_STALE_DAYS.
-
-Filtering criteria, Inclusion:
-
-```json
-{"all":[
-  {"fact":"recordType","operator":"equal","value":"asset"},
-  {"fact":"generatedAt","operator":"withinLastDays","value":2}
-]}
-```
-
-Condition:
-
-```json
-{"all":[
-  {"fact":"viprLastSeenStale","operator":"equal","value":false}
-]}
-```
-
-### 11. Vipr Hosts Are Active
+### 10. Vipr Hosts Are Active
 
 - Controls: DCF-18 Vulnerability Scans
 - Editor: Builder
@@ -439,7 +415,7 @@ Condition:
 ]}
 ```
 
-### 12. Vipr Open Findings Were Seen Recently
+### 11. Vipr Open Findings Were Seen Recently
 
 - Controls: DCF-18 Vulnerability Scans; DCF-456 Vulnerabilities Identified and Resolved
 - Editor: Builder
@@ -463,7 +439,7 @@ Condition:
 ]}
 ```
 
-### 13. Vipr Critical Findings Are Remediated Within 30 Days
+### 12. Vipr Critical Findings Are Remediated Within 30 Days
 
 - Controls: DCF-297 Critical Patches Installed; DCF-24 SLA for Security Bugs
 - Editor: Builder
@@ -487,7 +463,7 @@ Condition:
 ]}
 ```
 
-### 14. Vipr Hosts With Critical Findings Have No Breached SLAs
+### 13. Vipr Hosts With Critical Findings Have No Breached SLAs
 
 - Controls: DCF-23 Security Issues are Prioritized; DCF-24 SLA for Security Bugs
 - Editor: Builder
@@ -512,7 +488,7 @@ Condition:
 ]}
 ```
 
-### 15. Vipr Severity Is Not Below The CVSS Band
+### 14. Vipr Severity Is Not Below The CVSS Band
 
 - Controls: DCF-23 Security Issues are Prioritized; DCF-183 Vulnerability Management; DCF-24 SLA for Security Bugs
 - Editor: Builder
@@ -537,7 +513,7 @@ Condition:
 ]}
 ```
 
-### 16. Vipr Severity Changes Have An Owner And An SLA
+### 15. Vipr Severity Changes Have An Owner And An SLA
 
 - Controls: DCF-23 Security Issues are Prioritized; DCF-183 Vulnerability Management; DCF-24 SLA for Security Bugs
 - Editor: Builder
@@ -563,7 +539,7 @@ Condition:
 ]}
 ```
 
-### 17. Vipr Open Findings Reconcile Across Tables
+### 16. Vipr Open Findings Reconcile Across Tables
 
 - Controls: DCF-18 Vulnerability Scans; DCF-456 Vulnerabilities Identified and Resolved
 - Editor: Builder
@@ -588,7 +564,7 @@ Condition:
 ]}
 ```
 
-### 18. Vipr Findings Have A Known Severity
+### 17. Vipr Findings Have A Known Severity
 
 - Controls: DCF-18 Vulnerability Scans; DCF-456 Vulnerabilities Identified and Resolved
 - Editor: Builder
@@ -612,7 +588,7 @@ Condition:
 ]}
 ```
 
-### 19. Vipr Records Are Unique, Mapped And Reconciled
+### 18. Vipr Records Are Unique, Mapped And Reconciled
 
 - Controls: DCF-18 Vulnerability Scans; DCF-456 Vulnerabilities Identified and Resolved
 - Editor: Builder
@@ -638,7 +614,7 @@ Condition:
 ]}
 ```
 
-### 20. Vipr Ignored Findings Have a Recorded Source
+### 19. Vipr Ignored Findings Have a Recorded Source
 
 - Controls: None (diagnostic)
 - Editor: Builder
@@ -661,7 +637,7 @@ Condition:
 ]}
 ```
 
-### 21. Vipr Ignored Findings Have an Owner
+### 20. Vipr Ignored Findings Have an Owner
 
 - Controls: DCF-15 Name to confirm in tenant; DCF-17 Name to confirm in tenant; DCF-183 Vulnerability Management
 - Editor: Builder
@@ -683,7 +659,7 @@ Condition:
 ]}
 ```
 
-### 22. Vipr Manual Ignores Have a Rationale
+### 21. Vipr Manual Ignores Have a Rationale
 
 - Controls: DCF-15 Name to confirm in tenant; DCF-17 Name to confirm in tenant; DCF-183 Vulnerability Management
 - Editor: Advanced
