@@ -268,7 +268,7 @@
     "id": "assets-seen-recently",
     "name": "Vipr Assets Seen Recently",
     "editor": "Builder",
-    "description": "Every host with open findings had a finding seen within the stale window.",
+    "description": "Every host that needs attention was seen within the stale window. A failing result is one host and names it.",
     "controls": [
       {
         "id": "DCF-18",
@@ -282,7 +282,7 @@
           {
             "fact": "recordType",
             "operator": "equal",
-            "value": "assetPartition"
+            "value": "asset"
           },
           {
             "fact": "generatedAt",
@@ -295,13 +295,13 @@
     "condition": {
       "all": [
         {
-          "fact": "staleAssetCount",
+          "fact": "viprLastSeenStale",
           "operator": "equal",
-          "value": 0
+          "value": false
         }
       ]
     },
-    "note": "Counts hosts with open findings whose newest finding is older than SCAN_STALE_DAYS (default 7)."
+    "note": "A host is a name in the daily open-findings load; its last-seen date is its newest open finding. The window is SCAN_STALE_DAYS."
   },
   {
     "id": "finding-within-sla",
@@ -439,45 +439,6 @@
       ]
     },
     "note": "The 30-day window is a placeholder; set the day count to the policy window."
-  },
-  {
-    "id": "host-seen-recently",
-    "name": "Vipr Hosts Seen Recently",
-    "editor": "Builder",
-    "description": "Every host that needs attention was seen within the stale window. A failing result is one host and names it.",
-    "controls": [
-      {
-        "id": "DCF-18",
-        "name": "Vulnerability Scans"
-      }
-    ],
-    "filter": {
-      "mode": "inclusion",
-      "evaluator": {
-        "all": [
-          {
-            "fact": "recordType",
-            "operator": "equal",
-            "value": "asset"
-          },
-          {
-            "fact": "generatedAt",
-            "operator": "withinLastDays",
-            "value": 2
-          }
-        ]
-      }
-    },
-    "condition": {
-      "all": [
-        {
-          "fact": "viprLastSeenStale",
-          "operator": "equal",
-          "value": false
-        }
-      ]
-    },
-    "note": "A host is a name in the daily open-findings load; its last-seen date is its newest open finding. The window is SCAN_STALE_DAYS."
   },
   {
     "id": "host-active",

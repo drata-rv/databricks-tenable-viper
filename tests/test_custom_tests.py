@@ -90,11 +90,10 @@ def test_reference_document_matches_the_catalog():
     ("high-addressed", {"findings-high-001": False}),
     ("medium-low-within-sla", {"findings-medium-001": False, "findings-low-001": True}),
     ("critical-high-ticketed", {"findings-critical-001": False, "findings-high-001": True}),
-    ("assets-seen-recently", {"assets-001": False}),
     ("finding-within-sla", {"finding-f1": False, "finding-f2": True, "finding-f3": False}),
     ("finding-ticketed", {"finding-f1": True, "finding-f2": False, "finding-f3": True}),
     ("finding-age", {"finding-f1": False, "finding-f2": True, "finding-f3": True}),
-    ("host-seen-recently", {"asset-a1": False}),
+    ("assets-seen-recently", {"asset-a1": False}),
     ("host-active", {"asset-a1": True}),
 ])
 def test_tests_score_the_expected_partitions_on_mixed_data(test_id, expected):
@@ -126,7 +125,7 @@ def test_reconciliation_summary_counts_each_gap_once():
 def test_hosts_without_an_asset_row_are_not_scored_for_the_active_flag():
     unresolved = records([F(1, "critical", assetId="a1")], [{"id": "a1", "viprLastSeenStale": True, "isActive": None}])
     assert scoped(BY_ID["host-active"], unresolved) == {}
-    assert scoped(BY_ID["host-seen-recently"], unresolved) == {"asset-a1": False}
+    assert scoped(BY_ID["assets-seen-recently"], unresolved) == {"asset-a1": False}
 
 
 def test_ignored_findings_are_not_sla_violations():
@@ -160,7 +159,7 @@ def test_a_failing_result_is_one_finding_or_host_that_names_it():
         t = BY_ID[tid]
         bad = [r for r in MIXED if rules.evaluate(t["filter"]["evaluator"], r, NOW) and not rules.evaluate(t["condition"], r, NOW)]
         assert {r["viprId"] for r in bad} == failing and all(r["displayName"].endswith("- no asset") for r in bad), tid
-    t = BY_ID["host-seen-recently"]
+    t = BY_ID["assets-seen-recently"]
     (host,) = [r for r in MIXED if rules.evaluate(t["filter"]["evaluator"], r, NOW) and not rules.evaluate(t["condition"], r, NOW)]
     assert host["viprId"] == "a1" and host["displayName"] == "a1 - asset"
 
