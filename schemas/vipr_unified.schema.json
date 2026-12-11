@@ -31,6 +31,12 @@
         "null"
       ]
     },
+    "assetRecordCount": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
     "assetRecordsOmittedCount": {
       "type": [
         "integer",
@@ -46,6 +52,12 @@
     "assetRiskScore": {
       "type": [
         "integer",
+        "null"
+      ]
+    },
+    "assetType": {
+      "type": [
+        "string",
         "null"
       ]
     },
@@ -178,12 +190,6 @@
         "null"
       ]
     },
-    "assetType": {
-      "type": [
-        "string",
-        "null"
-      ]
-    },
     "closedAfterSla": {
       "type": [
         "boolean",
@@ -269,6 +275,12 @@
       ]
     },
     "findingPartitionCount": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "findingRecordCount": {
       "type": [
         "integer",
         "null"
@@ -412,6 +424,12 @@
         "additionalProperties": true
       }
     },
+    "findingsInScopeCount": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
     "findingsSourceAsOf": {
       "type": [
         "string",
@@ -478,8 +496,37 @@
         "null"
       ]
     },
+    "hostsInScopeCount": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
     "id": {
       "type": "string"
+    },
+    "ignoreRules": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "object",
+        "properties": {
+          "findingCount": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
     },
     "ignored": {
       "type": [
@@ -523,35 +570,6 @@
         "null"
       ]
     },
-    "ignoreRules": {
-      "type": [
-        "array",
-        "null"
-      ],
-      "items": {
-        "type": "object",
-        "properties": {
-          "findingCount": {
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "name": {
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        }
-      }
-    },
-    "inactiveAssetCount": {
-      "type": [
-        "integer",
-        "null"
-      ]
-    },
     "inDailyLoad": {
       "type": [
         "boolean",
@@ -561,6 +579,12 @@
     "inFindingsTable": {
       "type": [
         "boolean",
+        "null"
+      ]
+    },
+    "inactiveAssetCount": {
+      "type": [
+        "integer",
         "null"
       ]
     },
@@ -576,9 +600,27 @@
         "null"
       ]
     },
+    "itemRecordsComplete": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "itemSeverities": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "lastSeen": {
       "type": [
         "string",
+        "null"
+      ]
+    },
+    "manualIgnoreWithoutRationaleCount": {
+      "type": [
+        "integer",
         "null"
       ]
     },
@@ -626,12 +668,6 @@
         }
       }
     },
-    "manualIgnoreWithoutRationaleCount": {
-      "type": [
-        "integer",
-        "null"
-      ]
-    },
     "missingTicket": {
       "type": [
         "boolean",
@@ -650,6 +686,12 @@
         "null"
       ]
     },
+    "openCriticalFindingCount": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
     "openFindingCount": {
       "type": [
         "integer",
@@ -657,6 +699,30 @@
       ]
     },
     "openFindingsNotInDailyLoadCount": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "openHighFindingCount": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "openInfoFindingCount": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "openLowFindingCount": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "openMediumFindingCount": {
       "type": [
         "integer",
         "null"
@@ -681,6 +747,12 @@
       ]
     },
     "openTicketUnknownCount": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "openUnknownFindingCount": {
       "type": [
         "integer",
         "null"

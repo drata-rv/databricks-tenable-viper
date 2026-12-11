@@ -157,8 +157,24 @@ def freshness(now, source_dates, max_source_age_days):
     }
 
 
+def open_by_severity(findings):
+    counts = {sev: 0 for sev in SEVERITIES}
+    for f in findings:
+        if f.get("open") is True:
+            counts[severity_of(f)] += 1
+    return {"open%sFindingCount" % sev.capitalize(): n for sev, n in counts.items()}
+
+
+def item_scope(item_findings, item_assets, keep_findings, keep_assets, severities):
+    return {
+        "itemSeverities": ",".join(severities), "findingsInScopeCount": len(item_findings), "findingRecordCount": len(keep_findings),
+        "hostsInScopeCount": len(item_assets), "assetRecordCount": len(keep_assets),
+        "itemRecordsComplete": len(item_findings) == len(keep_findings) and len(item_assets) == len(keep_assets),
+    }
+
+
 def _summary(findings, assets, *, stamp, source_dates, finding_partitions, asset_partitions, closed_excluded, ignored_excluded,
-             rejected, omitted=(0, 0), full=None):
+             rejected, omitted=(0, 0), full=None, scope=None):
     return {
         "id": "%s-summary" % RECORD_PREFIX, "recordType": "scanSummary", "displayName": "Vipr Scan Summary", **stamp,
         "findingsSourceAsOf": _iso(source_dates.get("findings")), "assetsSourceAsOf": _iso(source_dates.get("assets")),
@@ -170,7 +186,7 @@ def _summary(findings, assets, *, stamp, source_dates, finding_partitions, asset
         "closedFindingsExcludedCount": closed_excluded, "ignoredFindingsExcludedCount": ignored_excluded,
         "rejectedCount": rejected,
         "findingRecordsOmittedCount": omitted[0], "assetRecordsOmittedCount": omitted[1],
-        **reconciliation_counts(full if full is not None else findings),
+        **reconciliation_counts(full if full is not None else findings), **open_by_severity(findings), **(scope or {}),
         "assetCount": len(assets), **asset_counts(assets),
     }
 
@@ -307,15 +323,15 @@ def build_records(findings, assets, *, now, finding_partitions=None, asset_parti
                               for sev in SEVERITIES}
         asset_partitions = auto_partitions(asset_items, asset_partitions, target, "assets")
     stamp = freshness(now, source_dates or {}, max_source_age_days)
-    item_findings = select_item_findings(full, item_severities) if max_item_records else []
-    item_assets = select_item_assets(asset_items, item_findings) if max_item_records else []
+    item_findings = select_item_findings(full, item_severities)
+    item_assets = select_item_assets(asset_items, item_findings)
     keep_findings = item_findings[:max_item_records]
     keep_assets = item_assets[:max_item_records]
-    omitted = (len(item_findings) - len(keep_findings), len(item_assets) - len(keep_assets))
+    omitted = (len(item_findings) - len(keep_findings), len(item_assets) - len(keep_assets)) if max_item_records else (0, 0)
     records = [_summary(kept, asset_items, stamp=stamp, source_dates=source_dates or {},
                         finding_partitions=finding_partitions, asset_partitions=asset_partitions,
                         closed_excluded=excluded, ignored_excluded=len(ignored), rejected=rejected, omitted=omitted,
-                        full=full),
+                        full=full, scope=item_scope(item_findings, item_assets, keep_findings, keep_assets, item_severities)),
                ignore_record(ignored, stamp)]
     for sev in SEVERITIES:
         n = finding_partitions.get(sev, DEFAULT_FINDING_PARTITIONS[sev])
