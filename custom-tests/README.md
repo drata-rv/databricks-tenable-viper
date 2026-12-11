@@ -2,6 +2,10 @@
 
 Paste-ready tests for the Vipr custom connection, built in the Drata UI. Control mapping is a suggestion; confirm the control names in your tenant.
 
+## Create all drafts at once
+
+`python custom-tests/create_drafts.py` validates every test below and creates each as a draft through the Drata API. Run it once, at deployment; the nightly sync never calls it. It needs an API key with Create Custom Monitor and List Custom Connections (`DRATA_DEPLOY_API_KEY`, else `DRATA_API_KEY`) and `DRATA_CONNECTION_ID`; `DRATA_RESOURCE_ID` when the connection has several resources, and `--workspace-id` when the key sees several workspaces. `--dry-run` validates only. Nothing is created unless every recipe validates. A rerun skips drafts it already created (`--update` replaces their logic). Drafts do not run or affect compliance: run, publish and map each one in the Drata app (step 6 below). The suggested controls are in each draft's description.
+
 ## Create a test
 
 1. Monitoring > Create test. Enter the name and description below.
