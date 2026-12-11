@@ -19,6 +19,8 @@ The guided builder lists top-level facts only. Fields inside `findings[]` and `a
 
 Each record is one result; records outside the filter are not scored. `finding` and `asset` records are one finding or host each, so a failing result names it and its fields (`displayId`, `assetName`, `slaDate`). Partition and summary records give the totals and pass when nothing fails. Every filter except the summary test's skips records whose `generatedAt` is older than 2 days, which hides records of items that have since closed.
 
+Drata reports Passed when every record is excluded, so a finding or host test shows Passed on an empty set. The summary carries `openCriticalFindingCount` and the other open counts by severity, `findingRecordCount`, `assetRecordCount` and `itemRecordsComplete`; the item-records-complete test fails when records are missing, capped or none exist.
+
 What is open, and when each finding was last seen, comes from the daily open-findings load. The bulk findings table adds closed findings and ignores, and the assets table adds whether a host is active. A host is a name in the daily load; its last-seen date is its newest open finding, because the assets table has no usable last-seen date. Asset partitions and `asset` records cover hosts with open findings only.
 
 ## Facts
@@ -29,6 +31,7 @@ Records: S scanSummary, I ignoreSummary, FP findingPartition, AP assetPartition,
 |---|---|---|
 | `assetCount` | number | S |
 | `assetPartitionCount` | number | S |
+| `assetRecordCount` | number | S |
 | `assetRecordsOmittedCount` | number | S |
 | `assets` | array | AP |
 | `assetsSourceAsOf` | string | S |
@@ -40,30 +43,41 @@ Records: S scanSummary, I ignoreSummary, FP findingPartition, AP assetPartition,
 | `displayName` | string | S, I, FP, AP, F, A |
 | `findingCount` | number | S |
 | `findingPartitionCount` | number | S |
+| `findingRecordCount` | number | S |
 | `findingRecordsOmittedCount` | number | S |
 | `findings` | array | FP |
+| `findingsInScopeCount` | number | S |
 | `findingsSourceAsOf` | string | S |
 | `findingsWithoutAssetCount` | number | S |
 | `generatedAt` | string | S, I, FP, AP, F, A |
+| `hostsInScopeCount` | number | S |
 | `id` | string | S, I, FP, AP, F, A |
+| `ignoreRules` | array | I |
 | `ignoredByRuleCount` | number | I |
 | `ignoredCount` | number | I |
 | `ignoredFindingsExcludedCount` | number | S |
 | `ignoredManualCount` | number | I |
 | `ignoredWithoutOwnerCount` | number | I |
 | `ignoredWithoutSourceCount` | number | I |
-| `ignoreRules` | array | I |
 | `inactiveAssetCount` | number | S, AP |
 | `itemCount` | number | FP, AP |
-| `manualIgnores` | array | I |
+| `itemRecordsComplete` | boolean | S |
+| `itemSeverities` | string | S |
 | `manualIgnoreWithoutRationaleCount` | number | I |
+| `manualIgnores` | array | I |
 | `open` | boolean | F |
+| `openCriticalFindingCount` | number | S |
 | `openFindingCount` | number | S, FP |
 | `openFindingsNotInDailyLoadCount` | number | S |
+| `openHighFindingCount` | number | S |
+| `openInfoFindingCount` | number | S |
+| `openLowFindingCount` | number | S |
+| `openMediumFindingCount` | number | S |
 | `openMissingTicketCount` | number | S, FP |
 | `openSlaBreachedCount` | number | S, FP |
 | `openSlaUnknownCount` | number | S, FP |
 | `openTicketUnknownCount` | number | S, FP |
+| `openUnknownFindingCount` | number | S |
 | `partition` | number | FP, AP |
 | `partitionCount` | number | FP, AP |
 | `recordType` | string | S, I, FP, AP, F, A |
@@ -614,7 +628,32 @@ Condition:
 ]}
 ```
 
-### 19. Vipr Ignored Findings Have a Recorded Source
+### 19. Vipr Every In-Scope Finding And Host Has Its Own Record
+
+- Controls: DCF-18 Vulnerability Scans; DCF-456 Vulnerabilities Identified and Resolved
+- Editor: Builder
+- Description: Every open finding of the item severities and every host that needs attention has its own record, and at least one finding record exists, so the finding and host tests evaluate them all instead of passing with every record excluded.
+- Note: Scope is ITEM_SEVERITIES (critical and high by default). Fails when MAX_ITEM_RECORDS is 0 or too low, or when no finding of those severities is open. A finding or host test that shows Passed with every record excluded found no record matching its filter; openCriticalFindingCount and findingRecordCount on the summary say whether any existed.
+
+Filtering criteria, Inclusion:
+
+```json
+{"all":[
+  {"fact":"recordType","operator":"equal","value":"scanSummary"},
+  {"fact":"generatedAt","operator":"withinLastDays","value":2}
+]}
+```
+
+Condition:
+
+```json
+{"all":[
+  {"fact":"itemRecordsComplete","operator":"equal","value":true},
+  {"fact":"findingRecordCount","operator":"greaterThan","value":0}
+]}
+```
+
+### 20. Vipr Ignored Findings Have a Recorded Source
 
 - Controls: None (diagnostic)
 - Editor: Builder
@@ -637,7 +676,7 @@ Condition:
 ]}
 ```
 
-### 20. Vipr Ignored Findings Have an Owner
+### 21. Vipr Ignored Findings Have an Owner
 
 - Controls: DCF-15 Name to confirm in tenant; DCF-17 Name to confirm in tenant; DCF-183 Vulnerability Management
 - Editor: Builder
@@ -659,7 +698,7 @@ Condition:
 ]}
 ```
 
-### 21. Vipr Manual Ignores Have a Rationale
+### 22. Vipr Manual Ignores Have a Rationale
 
 - Controls: DCF-15 Name to confirm in tenant; DCF-17 Name to confirm in tenant; DCF-183 Vulnerability Management
 - Editor: Advanced

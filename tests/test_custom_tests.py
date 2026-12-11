@@ -109,6 +109,7 @@ def test_tests_score_the_expected_partitions_on_mixed_data(test_id, expected):
     ("finding-reconciled", dict(EVERY, **{"finding-f2": False, "finding-f3": False, "finding-f4": False})),
     ("severity-known", {"findings-unknown-001": False}),
     ("records-reconcile", {"summary": False}),
+    ("item-records-complete", {"summary": True}),
 ])
 def test_item_and_reconciliation_tests_name_the_failing_finding_or_host(test_id, expected):
     assert scoped(BY_ID[test_id], RECONCILE) == expected
@@ -230,3 +231,23 @@ def test_rendered_blocks_are_valid_json_equal_to_the_catalog():
     blocks = [json.loads(b.split("```")[0]) for b in text.split("```json\n")[1:]]
     expected = [r for t in CATALOG for r in (t["filter"]["evaluator"], t["condition"])]
     assert blocks == expected
+
+
+def _complete(findings, assets, **kw):
+    recs = build_records(findings, assets, now=NOW, finding_partitions=ONE, asset_partitions=1, source_dates={"findings": NOW}, **kw)
+    return recs[0], scoped(BY_ID["item-records-complete"], recs)
+
+
+def test_item_records_complete_fails_when_a_test_could_pass_on_an_empty_or_capped_set():
+    crit = [F(1, "critical"), F(2, "critical")]
+    ok, verdict = _complete(crit, [HOST])
+    assert verdict == {"summary": True} and ok["openCriticalFindingCount"] == 2 and ok["findingRecordCount"] == 2
+    off, verdict = _complete(crit, [HOST], max_item_records=0)
+    assert verdict == {"summary": False} and off["findingsInScopeCount"] == 2 and off["findingRecordCount"] == 0
+    assert off["findingRecordsOmittedCount"] == 0
+    capped, verdict = _complete(crit, [HOST], max_item_records=1)
+    assert verdict == {"summary": False} and capped["findingRecordsOmittedCount"] == 1
+    only_low, verdict = _complete([F(1, "low")], [HOST])
+    assert verdict == {"summary": False} and only_low["openLowFindingCount"] == 1 and only_low["findingRecordCount"] == 0
+    narrow, verdict = _complete([F(1, "medium")], [HOST], item_severities=("medium",))
+    assert verdict == {"summary": True} and narrow["itemSeverities"] == "medium"

@@ -888,6 +888,54 @@
     }
   },
   {
+    "id": "item-records-complete",
+    "name": "Vipr Every In-Scope Finding And Host Has Its Own Record",
+    "editor": "Builder",
+    "description": "Every open finding of the item severities and every host that needs attention has its own record, and at least one finding record exists, so the finding and host tests evaluate them all instead of passing with every record excluded.",
+    "controls": [
+      {
+        "id": "DCF-18",
+        "name": "Vulnerability Scans"
+      },
+      {
+        "id": "DCF-456",
+        "name": "Vulnerabilities Identified and Resolved"
+      }
+    ],
+    "filter": {
+      "mode": "inclusion",
+      "evaluator": {
+        "all": [
+          {
+            "fact": "recordType",
+            "operator": "equal",
+            "value": "scanSummary"
+          },
+          {
+            "fact": "generatedAt",
+            "operator": "withinLastDays",
+            "value": 2
+          }
+        ]
+      }
+    },
+    "condition": {
+      "all": [
+        {
+          "fact": "itemRecordsComplete",
+          "operator": "equal",
+          "value": true
+        },
+        {
+          "fact": "findingRecordCount",
+          "operator": "greaterThan",
+          "value": 0
+        }
+      ]
+    },
+    "note": "Scope is ITEM_SEVERITIES (critical and high by default). Fails when MAX_ITEM_RECORDS is 0 or too low, or when no finding of those severities is open. A finding or host test that shows Passed with every record excluded found no record matching its filter; openCriticalFindingCount and findingRecordCount on the summary say whether any existed."
+  },
+  {
     "id": "ignored-source-recorded",
     "name": "Vipr Ignored Findings Have a Recorded Source",
     "editor": "Builder",

@@ -272,9 +272,14 @@ def _main(argv):
     partition_counts = {r["severity"]: r["partitionCount"] for r in records if r["recordType"] == "findingPartition"}
     log.info("records", "partitions", **partition_counts, assets=records[0]["assetPartitionCount"])
     item_counts = {k: sum(1 for r in records if r["recordType"] == k) for k in ("finding", "asset")}
-    log.info("records", "items", findings=item_counts["finding"], assets=item_counts["asset"], severities=",".join(item_severities))
+    head = records[0]
+    log.info("records", "items", findings=item_counts["finding"], assets=item_counts["asset"], severities=",".join(item_severities),
+             critical=head["openCriticalFindingCount"], high=head["openHighFindingCount"], medium=head["openMediumFindingCount"],
+             low=head["openLowFindingCount"], info=head["openInfoFindingCount"], unknown=head["openUnknownFindingCount"])
+    if not item_counts["finding"]:
+        log.warn("records", "items.empty", severities=",".join(item_severities), cap=args.max_item_records,
+                 in_scope=head["findingsInScopeCount"])
     if tables.get("open_findings") is not None:
-        head = records[0]
         log.info("records", "daily_load", rows=len(tables["open_findings"]), in_load=head["dailyLoadFindingCount"],
                  open_not_in_load=head["openFindingsNotInDailyLoadCount"], load_only=head["dailyLoadOnlyFindingCount"],
                  without_asset=head["findingsWithoutAssetCount"], hosts=head["assetCount"])
