@@ -18,7 +18,7 @@ MAX_ITEM_RECORDS_LIMIT = 100_000
 MAX_PARTITIONS = 256
 MAX_RECORD_BYTES_LIMIT = 4_500_000
 TRISTATE = ("open", "ignored", "hasTicket", "missingTicket", "slaBreached", "severityChanged", "closedAfterSla",
-            "isActive", "viprLastSeenStale", "tenableScanStale", "severityBelowCvss")
+            "isActive", "viprLastSeenStale", "tenableScanStale", "severityBelowCvss", "severityDiffersFromCvss")
 CVE_CAP = 25
 MAX_IGNORE_RULES = 200
 MAX_MANUAL_IGNORES = 1000
@@ -30,7 +30,7 @@ FINDING_KEYS = ("id", "displayId", "viprSeverity", "scannerSeverity", "severityC
                 "closedAfterSla", "firstSeen", "closedAt", "assetId", "assetName", "cves", "cveCount")
 ITEM_FINDING_KEYS = FINDING_KEYS + (
     "lastSeen", "daysSinceSeen", "viprLastSeenStale", "slaDaysRemaining", "riskScore", "cvssScore", "cvssSeverity",
-    "severityBelowCvss", "ticketKey", "owningTeam", "softwareName", "remediationType", "assetType", "assetResolved",
+    "severityBelowCvss", "severityDiffersFromCvss", "ticketKey", "owningTeam", "softwareName", "remediationType", "assetType", "assetResolved",
     "inDailyLoad", "inFindingsTable", "hasOwner")
 ASSET_KEYS = ("id", "name", "assetType", "isActive", "lastSeen", "daysSinceSeen", "viprLastSeenStale",
               "openFindingsCount", "hostOpenCriticalCount", "hostOpenHighCount", "hostSlaBreachedCount",
@@ -144,6 +144,7 @@ def reconciliation_counts(findings):
         "findingsWithoutAssetCount": sum(1 for f in open_f if f.get("assetResolved") is False),
         "staleFindingCount": _count(open_f, "viprLastSeenStale"),
         "severityBelowCvssCount": _count(open_f, "severityBelowCvss"),
+        "severityDiffersFromCvssCount": _count(open_f, "severityDiffersFromCvss"),
     }
 
 
@@ -281,7 +282,7 @@ def _needs_attention(asset):
 def select_item_assets(assets, findings):
     held = {f.get("assetId") for f in findings} - {None}
     held_names = {str(f["assetName"]).strip().lower() for f in findings if f.get("assetName")}
-    chosen = [a for a in assets if _needs_attention(a) or a["id"] in held
+    chosen = [a for a in assets if _needs_attention(a) or a.get("hostSlaBreachedCount") or a["id"] in held
               or str(a.get("name") or "").strip().lower() in held_names]
     return sorted(chosen, key=lambda a: (not _needs_attention(a), a["id"]))
 

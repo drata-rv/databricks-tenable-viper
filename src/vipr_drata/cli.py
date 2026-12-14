@@ -250,6 +250,12 @@ def _main(argv):
     for label in ("open_findings", "tenable_assets"):
         if tables.get(label) is not None:
             source_dates[label] = source_as_of(tables[label])
+    log.info("records", "sources", **{k: (v.isoformat() if v else None) for k, v in source_dates.items()})
+    for label, d in source_dates.items():
+        age = None if d is None else (now - d).days
+        if age is None or age > args.max_source_age_days:
+            log.warn("records", "source.stale", table=label, as_of=d.isoformat() if d else None, age_days=age,
+                     limit_days=args.max_source_age_days)
     records = build_records(
         findings, scans, now=now, finding_partitions=finding_partitions, asset_partitions=args.asset_partitions,
         closed_lookback_days=args.closed_lookback_days, max_source_age_days=args.max_source_age_days,

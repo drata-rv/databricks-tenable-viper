@@ -182,3 +182,10 @@ def test_prod_with_a_test_catalog_daily_load_is_refused(monkeypatch, tmp_path):
     with mock.patch.object(cli, "get_client_for_env"), pytest.raises(SystemExit) as e:
         cli.main(["--warehouse-id", "w", "--output-dir", str(tmp_path), "--drata-prod"])
     assert e.value.code == 2
+
+
+@pytest.mark.parametrize("severity, cvss, differs", [("Low", "9.8", True), ("Critical", "9.8", False), ("Critical", "5.0", True),
+                                                      ("Medium", "5.0", False), ("Low", None, None), ("weird", "9.8", None)])
+def test_severity_differs_from_cvss_in_both_directions(severity, cvss, differs):
+    fs, _, _ = build([bulk(1, severity=severity)], [day(1, severity=severity, max_open_cvss_score=cvss)])
+    assert fs["SILK-0000001"]["severityDiffersFromCvss"] is differs

@@ -20,7 +20,7 @@ def F(i, sev, **kw):
     row = {"id": "f%d" % i, "viprSeverity": sev, "open": True, "hasTicket": True, "missingTicket": False,
            "slaBreached": False, "firstSeen": (NOW - timedelta(days=5)).isoformat(), "hasOwner": True,
            "slaDate": (NOW + timedelta(days=10)).isoformat(), "viprLastSeenStale": False, "cvssScore": 7.5,
-           "severityBelowCvss": False, "inDailyLoad": True, "inFindingsTable": True, "assetResolved": True}
+           "severityBelowCvss": False, "severityDiffersFromCvss": False, "inDailyLoad": True, "inFindingsTable": True, "assetResolved": True}
     row.update(kw)
     return row
 
@@ -46,7 +46,7 @@ CLEAN = records([F(1, "critical", assetId="a1"), F(2, "high", severityChanged=Tr
 OLD = (NOW - timedelta(days=40)).isoformat()
 RECONCILE = records(
     [F(1, "critical", assetId="a1"), F(2, "critical", assetId="a2", inDailyLoad=False, firstSeen=OLD),
-     F(3, "high", inFindingsTable=False), F(4, "high", assetResolved=False), F(5, "high", cvssScore=9.5, severityBelowCvss=True),
+     F(3, "high", inFindingsTable=False), F(4, "high", assetResolved=False), F(5, "high", cvssScore=9.5, severityBelowCvss=True, severityDiffersFromCvss=True),
      F(6, "high", viprLastSeenStale=True), F(7, "high", severityChanged=True, hasOwner=False),
      F(8, "high", severityChanged=True, slaDate=None), F(9, "weird")],
     [{"id": "a1", "viprLastSeenStale": False, "isActive": True, "hostOpenCriticalCount": 2, "hostSlaBreachedCount": 1},
@@ -86,10 +86,6 @@ def test_reference_document_matches_the_catalog():
 
 @pytest.mark.parametrize("test_id, expected", [
     ("scan-data-current", {"summary": True}),
-    ("critical-addressed", {"findings-critical-001": False}),
-    ("high-addressed", {"findings-high-001": False}),
-    ("medium-low-within-sla", {"findings-medium-001": False, "findings-low-001": True}),
-    ("critical-high-ticketed", {"findings-critical-001": False, "findings-high-001": True}),
     ("finding-within-sla", {"finding-f1": False, "finding-f2": True, "finding-f3": False}),
     ("finding-ticketed", {"finding-f1": True, "finding-f2": False, "finding-f3": True}),
     ("finding-age", {"finding-f1": False, "finding-f2": True, "finding-f3": True}),
@@ -103,11 +99,11 @@ def test_tests_score_the_expected_partitions_on_mixed_data(test_id, expected):
 @pytest.mark.parametrize("test_id, expected", [
     ("finding-seen-recently", dict(EVERY, **{"finding-f6": False})),
     ("critical-patched-in-30-days", {"finding-f1": True, "finding-f2": False}),
-    ("critical-hosts-within-sla", {"asset-a1": False, "asset-a2": True}),
-    ("severity-not-below-cvss", dict(EVERY, **{"finding-f5": False})),
-    ("severity-change-governed", {"finding-f7": False, "finding-f8": False}),
+    ("host-within-sla", {"asset-a1": False, "asset-a2": True}),
+    ("finding-prioritized", dict(EVERY, **{"finding-f7": False, "finding-f8": False})),
+    ("severity-change-governed", {"finding-f5": True, "finding-f7": False, "finding-f8": False}),
     ("finding-reconciled", dict(EVERY, **{"finding-f2": False, "finding-f3": False, "finding-f4": False})),
-    ("severity-known", {"findings-unknown-001": False}),
+    ("severity-known", {"summary": False}),
     ("records-reconcile", {"summary": False}),
     ("item-records-complete", {"summary": True}),
 ])
@@ -133,8 +129,6 @@ def test_ignored_findings_are_not_sla_violations():
     old = (NOW - timedelta(days=60)).isoformat()
     data = records([F(1, "critical", slaBreached=True, ignored=True, firstSeen=old),
                     F(2, "high", slaBreached=None, ignored=True)], [{"id": "a1", "viprLastSeenStale": False}])
-    for tid in ("critical-addressed", "high-addressed"):
-        assert all(scoped(BY_ID[tid], data).values()), tid
     assert scoped(BY_ID["finding-within-sla"], data) == {}
     live = records([F(1, "critical", slaBreached=True, ignored=False)], [{"id": "a1", "viprLastSeenStale": False}])
     assert scoped(BY_ID["finding-within-sla"], live) == {"finding-f1": False}
@@ -195,7 +189,7 @@ def test_a_stopped_sync_fails_the_freshness_test_and_leaves_the_others_without_r
     later = NOW + timedelta(days=10)
     for t in CATALOG:
         verdicts = [rules.evaluate(t["condition"], r, later) for r in CLEAN if rules.evaluate(t["filter"]["evaluator"], r, later)]
-        gated = any(c["fact"] == "generatedAt" for c in t["filter"]["evaluator"]["all"])
+        gated = any(c.get("fact") == "generatedAt" for c in t["filter"]["evaluator"]["all"])
         if t["id"] == "scan-data-current":
             assert verdicts == [False]
         elif gated:
@@ -251,3 +245,17 @@ def test_item_records_complete_fails_when_a_test_could_pass_on_an_empty_or_cappe
     assert verdict == {"summary": False} and only_low["openLowFindingCount"] == 1 and only_low["findingRecordCount"] == 0
     narrow, verdict = _complete([F(1, "medium")], [HOST], item_severities=("medium",))
     assert verdict == {"summary": True} and narrow["itemSeverities"] == "medium"
+
+
+def test_hosts_with_a_breached_sla_get_a_record_whatever_the_severity():
+    low = [F(1, "low", assetId="a1", slaBreached=True, assetName="web1")]
+    host = {"id": "a1", "name": "web1", "viprLastSeenStale": False, "isActive": True, "hostSlaBreachedCount": 1}
+    quiet = dict(host, id="a2", name="web2", hostSlaBreachedCount=0)
+    data = records(low, [host, quiet])
+    assert scoped(BY_ID["host-within-sla"], data) == {"asset-web1": False}
+
+
+def test_severity_deviation_in_either_direction_is_in_scope_of_the_governance_test():
+    data = records([F(1, "high", severityDiffersFromCvss=True, hasOwner=False), F(2, "critical", severityChanged=True),
+                    F(3, "high", severityDiffersFromCvss=True, slaDate=None), F(4, "high")], [HOST])
+    assert scoped(BY_ID["severity-change-governed"], data) == {"finding-f1": False, "finding-f2": True, "finding-f3": False}

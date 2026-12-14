@@ -43,228 +43,6 @@
     "note": "Only this test checks freshness. The others skip records older than 2 days, so a stopped sync leaves them with no results and fails only this one."
   },
   {
-    "id": "critical-addressed",
-    "name": "Vipr Critical Vulnerabilities Addressed",
-    "editor": "Builder",
-    "description": "No open critical vulnerability is past its SLA date, and none has an undetermined SLA status. Ignored findings are not submitted.",
-    "controls": [
-      {
-        "id": "DCF-18",
-        "name": "Vulnerability Scans"
-      },
-      {
-        "id": "DCF-160",
-        "name": "Service Level Agreements (SLAs) for Security"
-      },
-      {
-        "id": "DCF-456",
-        "name": "Vulnerabilities Identified and Resolved"
-      }
-    ],
-    "filter": {
-      "mode": "inclusion",
-      "evaluator": {
-        "all": [
-          {
-            "fact": "recordType",
-            "operator": "equal",
-            "value": "findingPartition"
-          },
-          {
-            "fact": "severity",
-            "operator": "equal",
-            "value": "critical"
-          },
-          {
-            "fact": "generatedAt",
-            "operator": "withinLastDays",
-            "value": 2
-          }
-        ]
-      }
-    },
-    "condition": {
-      "all": [
-        {
-          "fact": "openSlaBreachedCount",
-          "operator": "equal",
-          "value": 0
-        },
-        {
-          "fact": "openSlaUnknownCount",
-          "operator": "equal",
-          "value": 0
-        }
-      ]
-    }
-  },
-  {
-    "id": "high-addressed",
-    "name": "Vipr High Vulnerabilities Addressed",
-    "editor": "Builder",
-    "description": "No open high vulnerability is past its SLA date, and none has an undetermined SLA status. Ignored findings are not submitted.",
-    "controls": [
-      {
-        "id": "DCF-18",
-        "name": "Vulnerability Scans"
-      },
-      {
-        "id": "DCF-160",
-        "name": "Service Level Agreements (SLAs) for Security"
-      },
-      {
-        "id": "DCF-456",
-        "name": "Vulnerabilities Identified and Resolved"
-      }
-    ],
-    "filter": {
-      "mode": "inclusion",
-      "evaluator": {
-        "all": [
-          {
-            "fact": "recordType",
-            "operator": "equal",
-            "value": "findingPartition"
-          },
-          {
-            "fact": "severity",
-            "operator": "equal",
-            "value": "high"
-          },
-          {
-            "fact": "generatedAt",
-            "operator": "withinLastDays",
-            "value": 2
-          }
-        ]
-      }
-    },
-    "condition": {
-      "all": [
-        {
-          "fact": "openSlaBreachedCount",
-          "operator": "equal",
-          "value": 0
-        },
-        {
-          "fact": "openSlaUnknownCount",
-          "operator": "equal",
-          "value": 0
-        }
-      ]
-    }
-  },
-  {
-    "id": "medium-low-within-sla",
-    "name": "Vipr Medium and Low Vulnerabilities Within SLA",
-    "editor": "Advanced",
-    "description": "No open medium or low vulnerability is past its SLA date, and none has an undetermined SLA status. Ignored findings are not submitted.",
-    "controls": [
-      {
-        "id": "DCF-160",
-        "name": "Service Level Agreements (SLAs) for Security"
-      },
-      {
-        "id": "DCF-456",
-        "name": "Vulnerabilities Identified and Resolved"
-      }
-    ],
-    "filter": {
-      "mode": "inclusion",
-      "evaluator": {
-        "all": [
-          {
-            "fact": "recordType",
-            "operator": "equal",
-            "value": "findingPartition"
-          },
-          {
-            "fact": "severity",
-            "operator": "in",
-            "value": [
-              "medium",
-              "low"
-            ]
-          },
-          {
-            "fact": "generatedAt",
-            "operator": "withinLastDays",
-            "value": 2
-          }
-        ]
-      }
-    },
-    "condition": {
-      "all": [
-        {
-          "fact": "openSlaBreachedCount",
-          "operator": "equal",
-          "value": 0
-        },
-        {
-          "fact": "openSlaUnknownCount",
-          "operator": "equal",
-          "value": 0
-        }
-      ]
-    }
-  },
-  {
-    "id": "critical-high-ticketed",
-    "name": "Vipr Critical and High Vulnerabilities Are Ticketed",
-    "editor": "Advanced",
-    "description": "Every open critical and high vulnerability has a ticket, so it is tracked to resolution.",
-    "controls": [
-      {
-        "id": "DCF-18",
-        "name": "Vulnerability Scans"
-      },
-      {
-        "id": "DCF-315",
-        "name": "Management of Security Vulnerabilities"
-      }
-    ],
-    "filter": {
-      "mode": "inclusion",
-      "evaluator": {
-        "all": [
-          {
-            "fact": "recordType",
-            "operator": "equal",
-            "value": "findingPartition"
-          },
-          {
-            "fact": "severity",
-            "operator": "in",
-            "value": [
-              "critical",
-              "high"
-            ]
-          },
-          {
-            "fact": "generatedAt",
-            "operator": "withinLastDays",
-            "value": 2
-          }
-        ]
-      }
-    },
-    "condition": {
-      "all": [
-        {
-          "fact": "openMissingTicketCount",
-          "operator": "equal",
-          "value": 0
-        },
-        {
-          "fact": "openTicketUnknownCount",
-          "operator": "equal",
-          "value": 0
-        }
-      ]
-    }
-  },
-  {
     "id": "assets-seen-recently",
     "name": "Vipr Assets Seen Recently",
     "editor": "Builder",
@@ -396,6 +174,58 @@
       ]
     },
     "note": "An undetermined ticket state fails."
+  },
+  {
+    "id": "finding-prioritized",
+    "name": "Vipr Open Findings Are Prioritized With An Owner And An SLA",
+    "editor": "Builder",
+    "description": "Every open finding in scope has an SLA date derived from its Vipr severity and a named owner. A failing result is one finding.",
+    "controls": [
+      {
+        "id": "DCF-20",
+        "name": "Name to confirm in tenant"
+      },
+      {
+        "id": "DCF-23",
+        "name": "Security Issues are Prioritized"
+      },
+      {
+        "id": "DCF-16",
+        "name": "Name to confirm in tenant"
+      }
+    ],
+    "filter": {
+      "mode": "inclusion",
+      "evaluator": {
+        "all": [
+          {
+            "fact": "recordType",
+            "operator": "equal",
+            "value": "finding"
+          },
+          {
+            "fact": "generatedAt",
+            "operator": "withinLastDays",
+            "value": 2
+          }
+        ]
+      }
+    },
+    "condition": {
+      "all": [
+        {
+          "fact": "hasOwner",
+          "operator": "equal",
+          "value": true
+        },
+        {
+          "fact": "slaDate",
+          "operator": "exist",
+          "value": true
+        }
+      ]
+    },
+    "note": "Scope is ITEM_SEVERITIES (critical and high by default). An open finding with no SLA date or no owner fails."
   },
   {
     "id": "finding-age",
@@ -575,14 +405,22 @@
     }
   },
   {
-    "id": "critical-hosts-within-sla",
-    "name": "Vipr Hosts With Critical Findings Have No Breached SLAs",
+    "id": "host-within-sla",
+    "name": "Vipr Hosts Have No Breached SLAs",
     "editor": "Builder",
-    "description": "Every host that holds an open critical finding has no open finding past its SLA. A failing result is one host.",
+    "description": "Every host with open findings has none past its SLA, whatever the severity. A failing result is one host and names it.",
     "controls": [
+      {
+        "id": "DCF-18",
+        "name": "Vulnerability Scans"
+      },
       {
         "id": "DCF-23",
         "name": "Security Issues are Prioritized"
+      },
+      {
+        "id": "DCF-160",
+        "name": "Service Level Agreements (SLAs) for Security"
       },
       {
         "id": "DCF-24",
@@ -602,11 +440,6 @@
             "fact": "generatedAt",
             "operator": "withinLastDays",
             "value": 2
-          },
-          {
-            "fact": "hostOpenCriticalCount",
-            "operator": "greaterThan",
-            "value": 0
           }
         ]
       }
@@ -620,65 +453,13 @@
         }
       ]
     },
-    "note": "hostSlaBreachedCount counts breached open findings of every severity on the host."
-  },
-  {
-    "id": "severity-not-below-cvss",
-    "name": "Vipr Severity Is Not Below The CVSS Band",
-    "editor": "Builder",
-    "description": "No open finding is rated below the band of its highest open CVSS score. A failing result is one finding.",
-    "controls": [
-      {
-        "id": "DCF-23",
-        "name": "Security Issues are Prioritized"
-      },
-      {
-        "id": "DCF-183",
-        "name": "Vulnerability Management"
-      },
-      {
-        "id": "DCF-24",
-        "name": "SLA for Security Bugs"
-      }
-    ],
-    "filter": {
-      "mode": "inclusion",
-      "evaluator": {
-        "all": [
-          {
-            "fact": "recordType",
-            "operator": "equal",
-            "value": "finding"
-          },
-          {
-            "fact": "generatedAt",
-            "operator": "withinLastDays",
-            "value": 2
-          },
-          {
-            "fact": "cvssScore",
-            "operator": "exist",
-            "value": true
-          }
-        ]
-      }
-    },
-    "condition": {
-      "all": [
-        {
-          "fact": "severityBelowCvss",
-          "operator": "equal",
-          "value": false
-        }
-      ]
-    },
-    "note": "Bands: critical 9.0 and up, high 7.0 to 8.9, medium 4.0 to 6.9, low 0.1 to 3.9. Vipr may rate lower with asset context; exclude findings whose downgrade is accepted."
+    "note": "hostSlaBreachedCount counts breached open findings of every severity on the host. Hosts get a record when they hold an in-scope finding, need attention, or have a breached SLA."
   },
   {
     "id": "severity-change-governed",
-    "name": "Vipr Severity Changes Have An Owner And An SLA",
+    "name": "Vipr Severity Deviations Have An Owner And An SLA",
     "editor": "Builder",
-    "description": "Every finding whose Vipr severity differs from the scanner's has an owner and an SLA date. A failing result is one finding.",
+    "description": "Every finding whose Vipr severity differs from the scanner rating or from the CVSS band, higher or lower, has an owner and an SLA date. A failing result is one finding.",
     "controls": [
       {
         "id": "DCF-23",
@@ -703,14 +484,23 @@
             "value": "finding"
           },
           {
+            "any": [
+              {
+                "fact": "severityChanged",
+                "operator": "equal",
+                "value": true
+              },
+              {
+                "fact": "severityDiffersFromCvss",
+                "operator": "equal",
+                "value": true
+              }
+            ]
+          },
+          {
             "fact": "generatedAt",
             "operator": "withinLastDays",
             "value": 2
-          },
-          {
-            "fact": "severityChanged",
-            "operator": "equal",
-            "value": true
           }
         ]
       }
@@ -729,7 +519,7 @@
         }
       ]
     },
-    "note": "Needs SCANNER_TOOL (and SCANNER_SEVERITY_MAP for numeric codes); with no scanner rating no finding is in scope."
+    "note": "Both directions count. The scanner comparison needs SCANNER_TOOL (and SCANNER_SEVERITY_MAP for numeric codes); the CVSS comparison uses the finding's highest open CVSS score and needs no setting."
   },
   {
     "id": "finding-reconciled",
@@ -805,12 +595,7 @@
           {
             "fact": "recordType",
             "operator": "equal",
-            "value": "findingPartition"
-          },
-          {
-            "fact": "severity",
-            "operator": "equal",
-            "value": "unknown"
+            "value": "scanSummary"
           },
           {
             "fact": "generatedAt",
@@ -823,12 +608,13 @@
     "condition": {
       "all": [
         {
-          "fact": "itemCount",
+          "fact": "openUnknownFindingCount",
           "operator": "equal",
           "value": 0
         }
       ]
-    }
+    },
+    "note": "Counts open findings whose Vipr severity is outside info, low, medium, high and critical."
   },
   {
     "id": "records-reconcile",
