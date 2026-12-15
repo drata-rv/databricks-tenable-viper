@@ -85,10 +85,38 @@ def test_findings_and_hosts_are_capped_separately_and_zero_disables_item_records
     assert not items(off, "finding") and not items(off, "asset") and off[0]["findingRecordsOmittedCount"] == 0
 
 
+def test_every_ignored_finding_gets_a_named_record_with_the_facts_the_ignore_tests_read():
+    ign = [F(1, ignored=True, displayId="SILK-11", ignoredBy="Rule A", ignoredType="automation_rule", hasOwner=True, assetName="h1"),
+           F(2, ignored=True, displayId="SILK-12", ignoredBy="a@example.com", ignoredType="ui", ignoredHasRationale=True, hasOwner=False, open=False),
+           F(3, ignored=True, displayId="SILK-13"), F(4, viprSeverity="high")]
+    recs = build(ign, [])
+    got = {r["displayId"]: r for r in items(recs, "ignoredFinding")}
+    assert sorted(got) == ["SILK-11", "SILK-12", "SILK-13"] and "SILK-14" not in got
+    a, b, c = got["SILK-11"], got["SILK-12"], got["SILK-13"]
+    assert a["id"] == "vipr-ignored-SILK-11" and a["displayName"] == "SILK-11 - Ignored - Low - h1" and a["viprId"] == "f00001"
+    assert (a["ignoreSourceRecorded"], a["ignoredByPerson"], a["hasOwner"], a["ignoredHasRationale"]) == (True, False, True, False)
+    assert (b["ignoreSourceRecorded"], b["ignoredByPerson"], b["hasOwner"], b["ignoredHasRationale"]) == (True, True, False, True)
+    assert (c["ignoreSourceRecorded"], c["ignoredByPerson"], c["hasOwner"]) == (False, False, False)
+    assert {"generatedAt", "sourceAsOf"} <= set(a) and "findings" not in a and "viprSeverity" not in a
+    assert (recs[0]["ignoredInScopeCount"], recs[0]["ignoredRecordCount"], recs[0]["ignoredRecordsOmittedCount"]) == (3, 3, 0)
+
+
+def test_the_cap_drops_compliant_ignores_before_ignores_with_a_gap():
+    ok = F(1, ignored=True, displayId="SILK-1", ignoredBy="Rule A", ignoredType="automation_rule", hasOwner=True)
+    no_owner = F(2, ignored=True, displayId="SILK-2", ignoredBy="Rule A", ignoredType="automation_rule", hasOwner=False)
+    no_why = F(3, ignored=True, displayId="SILK-3", ignoredBy="a@example.com", ignoredType="ui", hasOwner=True)
+    no_source = F(4, ignored=True, displayId="SILK-4", hasOwner=True)
+    recs = build([ok, no_owner, no_why, no_source], [], max_item_records=3)
+    assert sorted(r["displayId"] for r in items(recs, "ignoredFinding")) == ["SILK-2", "SILK-3", "SILK-4"]
+    assert recs[0]["ignoredRecordsOmittedCount"] == 1 and recs[0]["itemRecordsComplete"] is False
+    off = build([ok], [], max_item_records=0)
+    assert not items(off, "ignoredFinding") and off[0]["ignoredRecordsOmittedCount"] == 0 and off[0]["itemRecordsComplete"] is False
+
+
 def test_every_key_the_batcher_can_emit_is_declared_in_the_schema():
-    from vipr_drata.batching import ASSET_KEYS, FINDING_KEYS, ITEM_FINDING_KEYS
+    from vipr_drata.batching import ASSET_KEYS, FINDING_KEYS, IGNORED_KEYS, ITEM_FINDING_KEYS
     schema = json.loads((pathlib.Path(__file__).parent.parent / "schemas" / "vipr_unified.schema.json").read_text())["properties"]
-    top = {k for k in ITEM_FINDING_KEYS + ASSET_KEYS if k != "id"} - {"openFindingsCount", "viprSeverity"}
+    top = {k for k in ITEM_FINDING_KEYS + ASSET_KEYS + IGNORED_KEYS if k != "id"} - {"openFindingsCount", "viprSeverity"}
     assert not sorted(k for k in top if k not in schema), "missing top-level facts"
     assert not sorted(k for k in FINDING_KEYS if k not in schema["findings"]["items"]["properties"])
     assert not sorted(k for k in ASSET_KEYS if k not in schema["assets"]["items"]["properties"])
@@ -100,7 +128,10 @@ def test_every_fact_on_an_item_record_is_declared_in_the_schema():
     assets = [A(1, viprLastSeenStale=True, assetType="host", lastSeen="2026-09-01T00:00:00+00:00", daysSinceSeen=3, openFindingsCount=2,
                 tenableLastScan="2026-09-01T00:00:00+00:00", tenableDaysSinceScan=3, tenableScanStale=False,
                 tenableLastAuthenticatedScan="2026-09-01T00:00:00+00:00")]
-    for rec in items(build(findings, assets), "finding") + items(build(findings, assets), "asset") + build(findings, assets)[:1]:
+    ign = F(2, ignored=True, displayId="SILK-2", ignoredBy="a@example.com", ignoredType="ui", ignoredHasRationale=True, hasOwner=True,
+            assetName="h", assetId="a1", firstSeen="2026-01-01T00:00:00+00:00", closedAt="2026-02-01T00:00:00+00:00", open=False)
+    recs = build(findings + [ign], assets)
+    for rec in items(recs, "finding") + items(recs, "asset") + items(recs, "ignoredFinding") + recs[:1]:
         assert not sorted(k for k in rec if k not in SCHEMA), rec["id"]
 
 

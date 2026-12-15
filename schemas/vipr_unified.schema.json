@@ -528,7 +528,25 @@
         }
       }
     },
+    "ignoreSourceRecorded": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
     "ignored": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "ignoredBy": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "ignoredByPerson": {
       "type": [
         "boolean",
         "null"
@@ -552,9 +570,39 @@
         "null"
       ]
     },
+    "ignoredHasRationale": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "ignoredInScopeCount": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
     "ignoredManualCount": {
       "type": [
         "integer",
+        "null"
+      ]
+    },
+    "ignoredRecordCount": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "ignoredRecordsOmittedCount": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "ignoredType": {
+      "type": [
+        "string",
         "null"
       ]
     },

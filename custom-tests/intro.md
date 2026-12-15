@@ -33,11 +33,11 @@ A test is functional when one failing result is one finding or host someone can 
 | Remediation status / rescans | an open finding the scanner has not seen within the stale window; a finding open in one table and absent from the other | finding-seen-recently, finding-reconciled |
 | Stale or missing scan data | a feed older than the limit; a host not seen within the stale window; a host marked inactive | scan-data-current, assets-seen-recently, host-active |
 | Asset criticality / prioritization | a finding with no host; a finding with no SLA date or owner; a host with a breached SLA | finding-reconciled, finding-prioritized, host-within-sla |
-| Exceptions / accepted risk | an ignore with no recorded source, no owner, or a manual ignore with no rationale | ignored-source-recorded, ignored-have-owner, manual-ignores-have-rationale |
+| Exceptions / accepted risk | one ignored finding with no recorded source, no owner, or (ignored by a person) no rationale | ignored-source-recorded, ignored-have-owner, manual-ignores-have-rationale |
 | Duplicate / unmapped records | a rejected conflicting duplicate; an open finding with an unknown severity | records-reconcile, severity-known |
 
-Supporting checks: finding-ticketed (an open finding in scope names a ticket) and item-records-complete (no finding or host record is missing or capped).
+Supporting checks: finding-ticketed (an open finding in scope names a ticket) and item-records-complete (no finding, host or ignored-finding record is missing or capped).
 
-Drata reports Passed when every record is excluded, so a finding or host test shows Passed on an empty set. The summary carries `openCriticalFindingCount` and the other open counts by severity, `findingRecordCount`, `assetRecordCount` and `itemRecordsComplete`; the item-records-complete test fails when records are missing, capped or none exist.
+Drata reports Passed when every record is excluded, so a finding or host test shows Passed on an empty set. The summary carries `openCriticalFindingCount` and the other open counts by severity, `findingRecordCount`, `assetRecordCount`, `ignoredRecordCount` and `itemRecordsComplete`; the item-records-complete test fails when records are missing, capped or none exist.
 
 What is open, and when each finding was last seen, comes from the daily open-findings load. The bulk findings table adds closed findings and ignores, and the assets table adds whether a host is active. A host is a name in the daily load; its last-seen date is its newest open finding, because the assets table has no usable last-seen date. Asset partitions and `asset` records cover hosts with open findings only.

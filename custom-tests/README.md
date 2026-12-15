@@ -33,12 +33,12 @@ A test is functional when one failing result is one finding or host someone can 
 | Remediation status / rescans | an open finding the scanner has not seen within the stale window; a finding open in one table and absent from the other | finding-seen-recently, finding-reconciled |
 | Stale or missing scan data | a feed older than the limit; a host not seen within the stale window; a host marked inactive | scan-data-current, assets-seen-recently, host-active |
 | Asset criticality / prioritization | a finding with no host; a finding with no SLA date or owner; a host with a breached SLA | finding-reconciled, finding-prioritized, host-within-sla |
-| Exceptions / accepted risk | an ignore with no recorded source, no owner, or a manual ignore with no rationale | ignored-source-recorded, ignored-have-owner, manual-ignores-have-rationale |
+| Exceptions / accepted risk | one ignored finding with no recorded source, no owner, or (ignored by a person) no rationale | ignored-source-recorded, ignored-have-owner, manual-ignores-have-rationale |
 | Duplicate / unmapped records | a rejected conflicting duplicate; an open finding with an unknown severity | records-reconcile, severity-known |
 
-Supporting checks: finding-ticketed (an open finding in scope names a ticket) and item-records-complete (no finding or host record is missing or capped).
+Supporting checks: finding-ticketed (an open finding in scope names a ticket) and item-records-complete (no finding, host or ignored-finding record is missing or capped).
 
-Drata reports Passed when every record is excluded, so a finding or host test shows Passed on an empty set. The summary carries `openCriticalFindingCount` and the other open counts by severity, `findingRecordCount`, `assetRecordCount` and `itemRecordsComplete`; the item-records-complete test fails when records are missing, capped or none exist.
+Drata reports Passed when every record is excluded, so a finding or host test shows Passed on an empty set. The summary carries `openCriticalFindingCount` and the other open counts by severity, `findingRecordCount`, `assetRecordCount`, `ignoredRecordCount` and `itemRecordsComplete`; the item-records-complete test fails when records are missing, capped or none exist.
 
 What is open, and when each finding was last seen, comes from the daily open-findings load. The bulk findings table adds closed findings and ignores, and the assets table adds whether a host is active. A host is a name in the daily load; its last-seen date is its newest open finding, because the assets table has no usable last-seen date. Asset partitions and `asset` records cover hosts with open findings only.
 
@@ -75,7 +75,10 @@ Records: S scanSummary, I ignoreSummary, FP findingPartition, AP assetPartition,
 | `ignoredByRuleCount` | number | I |
 | `ignoredCount` | number | I |
 | `ignoredFindingsExcludedCount` | number | S |
+| `ignoredInScopeCount` | number | S |
 | `ignoredManualCount` | number | I |
+| `ignoredRecordCount` | number | S |
+| `ignoredRecordsOmittedCount` | number | S |
 | `ignoredWithoutOwnerCount` | number | I |
 | `ignoredWithoutSourceCount` | number | I |
 | `inactiveAssetCount` | number | S, AP |
@@ -579,14 +582,15 @@ Condition:
 
 - Controls: None (diagnostic)
 - Editor: Builder
-- Description: Every ignored finding names the automation rule or person that ignored it.
-- Note: Diagnostic, not a compliance test: a failure means Vipr holds an ignore with no recorded source. The two tests below do not count those findings.
+- Description: Every ignored finding names the automation rule or person that ignored it. A failing result is one ignored finding and names it.
+- Note: Diagnostic, not a compliance test: a failure means Vipr holds an ignore with no recorded source. The two tests below do not score those findings.
 
 Filtering criteria, Inclusion:
 
 ```json
 {"all":[
-  {"fact":"recordType","operator":"equal","value":"ignoreSummary"}
+  {"fact":"recordType","operator":"equal","value":"ignoredFinding"},
+  {"fact":"generatedAt","operator":"withinLastDays","value":2}
 ]}
 ```
 
@@ -594,7 +598,7 @@ Condition:
 
 ```json
 {"all":[
-  {"fact":"ignoredWithoutSourceCount","operator":"equal","value":0}
+  {"fact":"ignoreSourceRecorded","operator":"equal","value":true}
 ]}
 ```
 
@@ -602,13 +606,16 @@ Condition:
 
 - Controls: DCF-15 Name to confirm in tenant; DCF-17 Name to confirm in tenant; DCF-183 Vulnerability Management
 - Editor: Builder
-- Description: Every ignored finding with a recorded source has a remediation or security owner.
+- Description: Every ignored finding with a recorded source has a remediation or security owner. A failing result is one ignored finding and names it.
+- Note: Covers ignores made by automation rules and by people, open or closed findings.
 
 Filtering criteria, Inclusion:
 
 ```json
 {"all":[
-  {"fact":"recordType","operator":"equal","value":"ignoreSummary"}
+  {"fact":"recordType","operator":"equal","value":"ignoredFinding"},
+  {"fact":"ignoreSourceRecorded","operator":"equal","value":true},
+  {"fact":"generatedAt","operator":"withinLastDays","value":2}
 ]}
 ```
 
@@ -616,22 +623,23 @@ Condition:
 
 ```json
 {"all":[
-  {"fact":"ignoredWithoutOwnerCount","operator":"equal","value":0}
+  {"fact":"hasOwner","operator":"equal","value":true}
 ]}
 ```
 
 ### 18. Vipr Manual Ignores Have a Rationale
 
 - Controls: DCF-15 Name to confirm in tenant; DCF-17 Name to confirm in tenant; DCF-183 Vulnerability Management
-- Editor: Advanced
-- Description: Every finding ignored by a person has a written rationale. An automation rule is its own rationale.
-- Note: The list holds the first 1000 manual ignores; the count covers all of them.
+- Editor: Builder
+- Description: Every finding ignored by a person has a written rationale. An automation rule is its own rationale. A failing result is one ignored finding and names it.
 
 Filtering criteria, Inclusion:
 
 ```json
 {"all":[
-  {"fact":"recordType","operator":"equal","value":"ignoreSummary"}
+  {"fact":"recordType","operator":"equal","value":"ignoredFinding"},
+  {"fact":"ignoredByPerson","operator":"equal","value":true},
+  {"fact":"generatedAt","operator":"withinLastDays","value":2}
 ]}
 ```
 
@@ -639,9 +647,6 @@ Condition:
 
 ```json
 {"all":[
-  {"fact":"manualIgnores","operator":"none","value":{"all":[
-    {"fact":"hasRationale","operator":"equal","value":false}
-  ]}},
-  {"fact":"manualIgnoreWithoutRationaleCount","operator":"equal","value":0}
+  {"fact":"ignoredHasRationale","operator":"equal","value":true}
 ]}
 ```

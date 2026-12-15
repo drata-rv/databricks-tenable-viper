@@ -42,7 +42,9 @@ MIXED = records(
      F(4, "high", open=False), F(5, "medium", slaBreached=True), F(6, "low")],
     [{"id": "a1", "viprLastSeenStale": True, "isActive": True}, {"id": "a2", "viprLastSeenStale": False, "isActive": True}])
 HOST = {"id": "a1", "viprLastSeenStale": False, "isActive": True, "hostOpenCriticalCount": 1, "hostSlaBreachedCount": 0}
-CLEAN = records([F(1, "critical", assetId="a1"), F(2, "high", severityChanged=True), F(3, "medium"), F(4, "low")], [HOST])
+SOUND_IGNORES = [F(5, "low", ignored=True, ignoredBy="Rule A", ignoredType="automation_rule", ignoredHasRationale=False, hasOwner=True),
+                 F(6, "low", ignored=True, ignoredBy="a@example.com", ignoredType="ui", ignoredHasRationale=True, hasOwner=True)]
+CLEAN = records([F(1, "critical", assetId="a1"), F(2, "high", severityChanged=True), F(3, "medium"), F(4, "low")] + SOUND_IGNORES, [HOST])
 OLD = (NOW - timedelta(days=40)).isoformat()
 RECONCILE = records(
     [F(1, "critical", assetId="a1"), F(2, "critical", assetId="a2", inDailyLoad=False, firstSeen=OLD),
@@ -135,7 +137,8 @@ def test_ignored_findings_are_not_sla_violations():
 
 
 def test_every_test_passes_on_clean_data_and_only_the_freshness_test_fails_on_stale_data():
-    stale = records([F(1, "critical", assetId="a1"), F(2, "high", severityChanged=True), F(3, "medium"), F(4, "low")], [HOST], age_days=30)
+    stale = records([F(1, "critical", assetId="a1"), F(2, "high", severityChanged=True), F(3, "medium"), F(4, "low")] + SOUND_IGNORES,
+                    [HOST], age_days=30)
     for t in CATALOG:
         clean, old = scoped(t, CLEAN), scoped(t, stale)
         assert clean and all(clean.values()), t["id"]
@@ -200,24 +203,35 @@ def _ig(i, by=None, kind=None, rationale=False, owner=True):
     return F(i, "low", ignored=True, ignoredBy=by, ignoredType=kind, ignoredHasRationale=rationale, hasOwner=owner)
 
 
-@pytest.mark.parametrize("findings, expected", [
-    ([_ig(1, "Rule A", "automation_rule"), _ig(2, "a@example.com", "ui", rationale=True)],
-     {"ignored-source-recorded": True, "ignored-have-owner": True, "manual-ignores-have-rationale": True}),
-    ([_ig(1)], {"ignored-source-recorded": False, "ignored-have-owner": True, "manual-ignores-have-rationale": True}),
-    ([_ig(1, "Rule A", "automation_rule", owner=False)],
-     {"ignored-source-recorded": True, "ignored-have-owner": False, "manual-ignores-have-rationale": True}),
-    ([_ig(1, "a@example.com", "ui")],
-     {"ignored-source-recorded": True, "ignored-have-owner": True, "manual-ignores-have-rationale": False}),
-])
-def test_ignore_tests_score_each_concern_independently(findings, expected):
+IGNORE_TESTS = ("ignored-source-recorded", "ignored-have-owner", "manual-ignores-have-rationale")
+
+
+def _ignore_verdicts(findings):
     data = records(findings, [{"id": "a1", "viprLastSeenStale": False}])
-    assert {tid: scoped(BY_ID[tid], data)["ignores"] for tid in expected} == expected
+    return {tid: scoped(BY_ID[tid], data) for tid in IGNORE_TESTS}
 
 
-def test_manual_ignores_without_rationale_are_listed():
-    data = records([_ig(1, "a@example.com", "ui"), _ig(2, "a@example.com", "ui", rationale=True)], [])
-    ignores = next(r for r in data if r["recordType"] == "ignoreSummary")
-    assert [i["id"] for i in rules.offending_items(BY_ID["manual-ignores-have-rationale"]["condition"], ignores, "manualIgnores")] == ["f1"]
+def test_ignore_tests_score_one_ignored_finding_each_and_name_it():
+    got = _ignore_verdicts([_ig(1, "Rule A", "automation_rule"), _ig(2, "a@example.com", "ui", rationale=True)])
+    assert got == {"ignored-source-recorded": {"ignored-f1": True, "ignored-f2": True},
+                   "ignored-have-owner": {"ignored-f1": True, "ignored-f2": True},
+                   "manual-ignores-have-rationale": {"ignored-f2": True}}
+
+
+def test_each_ignore_concern_fails_only_the_finding_that_has_it():
+    got = _ignore_verdicts([_ig(1), _ig(2, "Rule A", "automation_rule", owner=False), _ig(3, "a@example.com", "ui"),
+                            _ig(4, "a@example.com", "ui", rationale=True, owner=False)])
+    assert got["ignored-source-recorded"] == {"ignored-f1": False, "ignored-f2": True, "ignored-f3": True, "ignored-f4": True}
+    assert got["ignored-have-owner"] == {"ignored-f2": False, "ignored-f3": True, "ignored-f4": False}
+    assert got["manual-ignores-have-rationale"] == {"ignored-f3": False, "ignored-f4": True}
+
+
+def test_ignore_tests_pass_with_nothing_to_score_only_when_nothing_is_ignored():
+    assert _ignore_verdicts([F(1, "high")]) == {tid: {} for tid in IGNORE_TESTS}
+    ok, verdict = _complete([_ig(1, "Rule A", "automation_rule"), _ig(2)], [HOST], max_item_records=1)
+    assert verdict == {"summary": False} and ok["ignoredRecordsOmittedCount"] == 1 and ok["ignoredInScopeCount"] == 2
+    full, verdict = _complete([F(1, "critical"), _ig(1, "Rule A", "automation_rule"), _ig(2)], [HOST])
+    assert verdict == {"summary": True} and full["ignoredRecordCount"] == 2 and full["ignoredRecordsOmittedCount"] == 0
 
 
 def test_rendered_blocks_are_valid_json_equal_to_the_catalog():

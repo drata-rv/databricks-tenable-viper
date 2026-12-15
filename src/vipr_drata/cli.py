@@ -277,9 +277,9 @@ def _main(argv):
         log.warn("transform", "rejected.sample", count=len(rejected), sample=["%s:%s" % (r["resource"], r["reason"]) for r in rejected[:5]])
     partition_counts = {r["severity"]: r["partitionCount"] for r in records if r["recordType"] == "findingPartition"}
     log.info("records", "partitions", **partition_counts, assets=records[0]["assetPartitionCount"])
-    item_counts = {k: sum(1 for r in records if r["recordType"] == k) for k in ("finding", "asset")}
+    item_counts = {k: sum(1 for r in records if r["recordType"] == k) for k in ("finding", "asset", "ignoredFinding")}
     head = records[0]
-    log.info("records", "items", findings=item_counts["finding"], assets=item_counts["asset"], severities=",".join(item_severities),
+    log.info("records", "items", findings=item_counts["finding"], assets=item_counts["asset"], ignored=item_counts["ignoredFinding"], severities=",".join(item_severities),
              critical=head["openCriticalFindingCount"], high=head["openHighFindingCount"], medium=head["openMediumFindingCount"],
              low=head["openLowFindingCount"], info=head["openInfoFindingCount"], unknown=head["openUnknownFindingCount"])
     if not item_counts["finding"]:
@@ -289,9 +289,9 @@ def _main(argv):
         log.info("records", "daily_load", rows=len(tables["open_findings"]), in_load=head["dailyLoadFindingCount"],
                  open_not_in_load=head["openFindingsNotInDailyLoadCount"], load_only=head["dailyLoadOnlyFindingCount"],
                  without_asset=head["findingsWithoutAssetCount"], hosts=head["assetCount"])
-    if records[0]["findingRecordsOmittedCount"] or records[0]["assetRecordsOmittedCount"]:
+    if records[0]["findingRecordsOmittedCount"] or records[0]["assetRecordsOmittedCount"] or records[0]["ignoredRecordsOmittedCount"]:
         log.warn("records", "items.capped", cap=args.max_item_records, findings_omitted=records[0]["findingRecordsOmittedCount"],
-                 assets_omitted=records[0]["assetRecordsOmittedCount"])
+                 assets_omitted=records[0]["assetRecordsOmittedCount"], ignored_omitted=records[0]["ignoredRecordsOmittedCount"])
 
     # count what is actually submitted: an empty array makes every array test pass
     kept_findings, kept_assets = records[0]["findingCount"], records[0]["assetCount"]

@@ -32,6 +32,8 @@ ITEM_FINDING_KEYS = FINDING_KEYS + (
     "lastSeen", "daysSinceSeen", "viprLastSeenStale", "slaDaysRemaining", "riskScore", "cvssScore", "cvssSeverity",
     "severityBelowCvss", "severityDiffersFromCvss", "ticketKey", "owningTeam", "softwareName", "remediationType", "assetType", "assetResolved",
     "inDailyLoad", "inFindingsTable", "hasOwner")
+IGNORED_KEYS = ("id", "displayId", "viprSeverity", "open", "ignored", "firstSeen", "closedAt", "assetId", "assetName",
+                "ignoredType", "ignoredBy", "ignoredHasRationale", "hasOwner")
 ASSET_KEYS = ("id", "name", "assetType", "isActive", "lastSeen", "daysSinceSeen", "viprLastSeenStale",
               "openFindingsCount", "hostOpenCriticalCount", "hostOpenHighCount", "hostSlaBreachedCount",
               "hostMissingTicketCount", "assetPriority", "assetRiskScore", "tenableMatch", "tenableLastScan",
@@ -166,16 +168,18 @@ def open_by_severity(findings):
     return {"open%sFindingCount" % sev.capitalize(): n for sev, n in counts.items()}
 
 
-def item_scope(item_findings, item_assets, keep_findings, keep_assets, severities):
+def item_scope(item_findings, item_assets, keep_findings, keep_assets, severities, item_ignored=(), keep_ignored=()):
     return {
         "itemSeverities": ",".join(severities), "findingsInScopeCount": len(item_findings), "findingRecordCount": len(keep_findings),
         "hostsInScopeCount": len(item_assets), "assetRecordCount": len(keep_assets),
-        "itemRecordsComplete": len(item_findings) == len(keep_findings) and len(item_assets) == len(keep_assets),
+        "ignoredInScopeCount": len(item_ignored), "ignoredRecordCount": len(keep_ignored),
+        "itemRecordsComplete": (len(item_findings) == len(keep_findings) and len(item_assets) == len(keep_assets)
+                                and len(item_ignored) == len(keep_ignored)),
     }
 
 
 def _summary(findings, assets, *, stamp, source_dates, finding_partitions, asset_partitions, closed_excluded, ignored_excluded,
-             rejected, omitted=(0, 0), full=None, scope=None):
+             rejected, omitted=(0, 0, 0), full=None, scope=None):
     return {
         "id": "%s-summary" % RECORD_PREFIX, "recordType": "scanSummary", "displayName": "Vipr Scan Summary", **stamp,
         "findingsSourceAsOf": _iso(source_dates.get("findings")), "assetsSourceAsOf": _iso(source_dates.get("assets")),
@@ -187,6 +191,7 @@ def _summary(findings, assets, *, stamp, source_dates, finding_partitions, asset
         "closedFindingsExcludedCount": closed_excluded, "ignoredFindingsExcludedCount": ignored_excluded,
         "rejectedCount": rejected,
         "findingRecordsOmittedCount": omitted[0], "assetRecordsOmittedCount": omitted[1],
+        "ignoredRecordsOmittedCount": omitted[2],
         **reconciliation_counts(full if full is not None else findings), **open_by_severity(findings), **(scope or {}),
         "assetCount": len(assets), **asset_counts(assets),
     }
@@ -267,6 +272,35 @@ def asset_record(item, stamp, seen):
             "viprId": item["id"], **stamp, **body}
 
 
+def ignored_item(f):
+    item = compact(dict(f), IGNORED_KEYS)
+    by, kind = f.get("ignoredBy"), f.get("ignoredType")
+    if by:
+        item["ignoredBy"] = _cap(by)
+    item["ignoreSourceRecorded"] = bool(by or kind)
+    item["ignoredByPerson"] = bool(by or kind) and kind != "automation_rule"
+    item["ignoredHasRationale"] = bool(f.get("ignoredHasRationale"))
+    item["hasOwner"] = bool(f.get("hasOwner"))
+    return item
+
+
+def ignored_finding_record(item, stamp, seen):
+    sev = severity_of(item)
+    host = item.get("assetName") or "no asset"
+    body = {k: v for k, v in item.items() if k not in ("id", "viprSeverity")}
+    return {"id": _record_id("ignored", item, seen, item.get("displayId")), "recordType": "ignoredFinding",
+            "displayName": _cap("%s - Ignored - %s - %s" % (item.get("displayId") or item_key(item["id"])[:12], sev.capitalize(), host)),
+            "viprId": item["id"], "severity": sev, **stamp, **body}
+
+
+def _ignore_gap(item):
+    return (not item["ignoreSourceRecorded"]) or not item["hasOwner"] or (item["ignoredByPerson"] and not item["ignoredHasRationale"])
+
+
+def select_item_ignored(items):
+    return sorted(items, key=lambda i: (not _ignore_gap(i), SEVERITIES.index(severity_of(i)), i["id"]))
+
+
 def _urgency(item):
     return (SEVERITIES.index(severity_of(item)), item.get("slaBreached") is not True, item.get("firstSeen") or "~", item["id"])
 
@@ -328,11 +362,15 @@ def build_records(findings, assets, *, now, finding_partitions=None, asset_parti
     item_assets = select_item_assets(asset_items, item_findings)
     keep_findings = item_findings[:max_item_records]
     keep_assets = item_assets[:max_item_records]
-    omitted = (len(item_findings) - len(keep_findings), len(item_assets) - len(keep_assets)) if max_item_records else (0, 0)
+    item_ignored = select_item_ignored([ignored_item(f) for f in ignored])
+    keep_ignored = item_ignored[:max_item_records]
+    omitted = ((len(item_findings) - len(keep_findings), len(item_assets) - len(keep_assets),
+                len(item_ignored) - len(keep_ignored)) if max_item_records else (0, 0, 0))
     records = [_summary(kept, asset_items, stamp=stamp, source_dates=source_dates or {},
                         finding_partitions=finding_partitions, asset_partitions=asset_partitions,
                         closed_excluded=excluded, ignored_excluded=len(ignored), rejected=rejected, omitted=omitted,
-                        full=full, scope=item_scope(item_findings, item_assets, keep_findings, keep_assets, item_severities)),
+                        full=full, scope=item_scope(item_findings, item_assets, keep_findings, keep_assets, item_severities,
+                                         item_ignored, keep_ignored)),
                ignore_record(ignored, stamp)]
     for sev in SEVERITIES:
         n = finding_partitions.get(sev, DEFAULT_FINDING_PARTITIONS[sev])
@@ -351,6 +389,7 @@ def build_records(findings, assets, *, now, finding_partitions=None, asset_parti
     seen = set()
     records += [finding_record(finding_item(f, ITEM_FINDING_KEYS), stamp, seen) for f in keep_findings]
     records += [asset_record(a, stamp, seen) for a in keep_assets]
+    records += [ignored_finding_record(i, stamp, seen) for i in keep_ignored]
     for r in records:  # Drata rejects bodies over 5 MB
         size = size_of(r)
         if size > max_record_bytes:

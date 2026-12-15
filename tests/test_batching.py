@@ -40,7 +40,7 @@ def ids(recs):
     return [r["id"] for r in recs]
 
 
-ITEM_TYPES = ("finding", "asset")
+ITEM_TYPES = ("finding", "asset", "ignoredFinding")
 
 
 def partition_ids(recs):

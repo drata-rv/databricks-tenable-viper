@@ -69,7 +69,7 @@ def _strict():
     asset = s["properties"]["assets"]["items"]
     asset["properties"]["tenableMatch"] = {"enum": ["matched", "none", "ambiguous", "not_configured", "no_data", None]}
     asset["required"] = ["id", "isActive", "viprLastSeenStale"]
-    s["properties"]["recordType"] = {"enum": ["scanSummary", "ignoreSummary", "findingPartition", "assetPartition", "finding", "asset"]}
+    s["properties"]["recordType"] = {"enum": ["scanSummary", "ignoreSummary", "findingPartition", "assetPartition", "finding", "asset", "ignoredFinding"]}
     s["properties"]["severity"] = {"enum": list(SEVERITIES) + [None]}
     s["properties"].update(scannerSeverity=sev, severityDirection=item["properties"]["severityDirection"],
                            tenableMatch=asset["properties"]["tenableMatch"])
