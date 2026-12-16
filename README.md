@@ -44,6 +44,8 @@ cp .env.example .env
 pytest
 ```
 
+The schema contract tests compare the column registry with the customer's table description spreadsheets. Keep those files in a local `docs/` folder, which git ignores; without them the tests skip. Never commit customer files, hostnames, finding ids or table names: use made-up values in tests and examples.
+
 ## Run
 
 ```

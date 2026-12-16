@@ -11,3 +11,5 @@ local_data/
 .claude/
 .env.*
 !.env.example
+docs/
+*.xlsx
