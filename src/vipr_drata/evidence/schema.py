@@ -28,9 +28,12 @@ def facts():
     return out
 
 
+REQUIRED = ["id", "recordType", "displayName"]
+
+
 def build_schema():
-    props = {n: {"type": [t, "null"]} for n, t in sorted(facts().items())}
-    return {"type": "object", "properties": props, "required": ["id", "recordType", "displayName"], "additionalProperties": True}
+    props = {n: {"type": t if n in REQUIRED else [t, "null"]} for n, t in sorted(facts().items())}
+    return {"type": "object", "properties": props, "required": REQUIRED, "additionalProperties": True}
 
 
 def render():

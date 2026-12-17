@@ -263,7 +263,10 @@ def test_records_are_small_unique_typed_and_inside_the_schema():
 def test_the_shipped_schema_is_generated_from_the_fact_registry():
     assert evidence_schema.PATH.read_text() == evidence_schema.render()
     schema = json.loads(evidence_schema.PATH.read_text())
-    assert schema["required"] == ["id", "recordType", "displayName"] and all("null" in p["type"] for p in schema["properties"].values())
+    required = schema["required"]
+    assert required == ["id", "recordType", "displayName"]
+    assert all(schema["properties"][k] == {"type": "string"} for k in required)
+    assert all("null" in p["type"] for k, p in schema["properties"].items() if k not in required)
 
 
 def test_policy_parsers_reject_what_cannot_work():

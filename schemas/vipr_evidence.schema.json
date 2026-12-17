@@ -104,10 +104,7 @@
       ]
     },
     "displayName": {
-      "type": [
-        "string",
-        "null"
-      ]
+      "type": "string"
     },
     "evidencePeriod": {
       "type": [
@@ -182,10 +179,7 @@
       ]
     },
     "id": {
-      "type": [
-        "string",
-        "null"
-      ]
+      "type": "string"
     },
     "ignoredBy": {
       "type": [
@@ -368,10 +362,7 @@
       ]
     },
     "recordType": {
-      "type": [
-        "string",
-        "null"
-      ]
+      "type": "string"
     },
     "rejectedCount": {
       "type": [
