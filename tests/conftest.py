@@ -14,7 +14,7 @@ def hermetic_env(monkeypatch):
         if k.startswith(("DRATA_", "VIPR_FINDINGS", "VIPR_ASSETS", "VIPR_OPEN", "TENABLE_", "DATABRICKS_", "SCAN_STALE",
                          "MAX_REJECT", "LOCAL_DATA", "OUTPUT_DIR", "ASSET_PARTITIONS", "FINDING_PARTITIONS",
                          "CLOSED_LOOKBACK", "MAX_SOURCE", "MAX_RECORD", "MIN_FINDINGS", "MIN_ASSETS", "LOCAL_ROWS",
-                         "SCANNER_")):
+                         "SCANNER_", "EVIDENCE_")):
             monkeypatch.delenv(k)
     monkeypatch.setenv("DRATA_API_BASE", "http://invalid.test")
     monkeypatch.setenv("DRATA_PUSH_MODE", "session")

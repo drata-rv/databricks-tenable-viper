@@ -21,6 +21,8 @@ from . import __version__, log
 from .profile import build_profile, summary
 from .transform import SEVERITY_ORDER, build_payloads
 
+SCHEMA_FILE = "schemas/vipr_unified.schema.json"
+
 
 def apply_env_pairs(argv):
     bad, i = [], 0
@@ -161,6 +163,9 @@ def _main(argv):
             pass
     # --env overrides .env; must run before parser env defaults
     bad = apply_env_pairs(argv)
+    if argv[:1] == ["evidence"]:
+        from .evidence.cli import evidence_main
+        return evidence_main(argv[1:], bad)
     p = build_parser()
     if bad:
         p.error("malformed --env (need KEY=VALUE): " + ", ".join(bad))
@@ -311,33 +316,39 @@ def _main(argv):
         log.error("guard", "reject_ratio.exceeded", ratio=len(rejected) / total, max_ratio=args.max_reject_ratio, pushed=False)
         return 2
 
+    return deliver(records, conn=os.environ["DRATA_CONNECTION_ID"], res=os.environ["DRATA_RESOURCE_ID"], prod=args.drata_prod,
+                   workspace=args.workspace, push_mode=push_mode, output_dir=args.output_dir,
+                   cancel_foreign=args.cancel_open_sessions, local=args.local)
+
+
+def deliver(records, *, conn, res, prod, workspace, push_mode, output_dir, cancel_foreign, local, schema_file=SCHEMA_FILE,
+            fallback_records=None):
     base_url = _env_str("DRATA_API_BASE", "https://public-api.drata.com")
-    log.info("drata", "target", tenant="prod" if args.drata_prod else "sandbox", push_mode=push_mode, base_url=base_url,
-             connection_id=os.environ["DRATA_CONNECTION_ID"], resource_id=os.environ["DRATA_RESOURCE_ID"])
-    if args.local and push_mode == "session":
+    log.info("drata", "target", tenant="prod" if prod else "sandbox", push_mode=push_mode, base_url=base_url,
+             connection_id=conn, resource_id=res)
+    if local and push_mode == "session":
         log.warn("drata", "local_session_push.replaces_resource", data="synthetic")
     try:
-        api_key = drata_api_key(args.drata_prod, args.workspace)
+        api_key = drata_api_key(prod, workspace)
     except Exception as e:
         if classify(e) != "denied":
             raise
-        log.error("drata", "push.skipped", reason="api_key_denied", records=len(records), output=args.output_dir, detail=str(e)[:200])
+        log.error("drata", "push.skipped", reason="api_key_denied", records=len(records), output=output_dir, detail=str(e)[:200])
         return 1
     dc = DrataClient(base_url, api_key)
-    if _schema_mismatch(dc, os.environ["DRATA_CONNECTION_ID"], os.environ["DRATA_RESOURCE_ID"], records):
+    if _schema_mismatch(dc, conn, res, records, schema_file):
         return 2
     session_id = "vipr-" + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S")
-    conn, res = os.environ["DRATA_CONNECTION_ID"], os.environ["DRATA_RESOURCE_ID"]
     if push_mode == "session":
-        ok, failed, action = dc.replace_via_session(conn, res, records, session_id, cancel_foreign=args.cancel_open_sessions)
+        ok, failed, action = dc.replace_via_session(conn, res, records, session_id, cancel_foreign=cancel_foreign)
         if action == "unusable":
             log.warn("session", "replace.unusable", reason=failed[-1]["error"], fallback="upsert", old_records_removed=False)
-            ok, failed = dc.upsert(conn, res, records)
+            ok, failed = dc.upsert(conn, res, fallback_records or records)
             action = "upsert_fallback"
         outcome = (action if not any(f["error"].startswith("session %s failed" % action) for f in failed) else action + "_failed").replace(" ", "_")
         log.info("session", "replace.result", session_id=session_id, pushed=ok, failed=len(failed), outcome=outcome)
     else:
-        ok, failed = dc.upsert(conn, res, records)
+        ok, failed = dc.upsert(conn, res, fallback_records or records)
         log.info("drata", "upsert.result", pushed=ok, failed=len(failed))
     log.info("drata", "http.summary", responses={str(k): v for k, v in dc.http_counts.items()})
     if not failed:
@@ -345,20 +356,20 @@ def _main(argv):
     if dc.unverified:
         log.warn("drata", "bulk_response.unverified", count=dc.unverified)
     if failed:
-        _dump(os.path.join(args.output_dir, "_failed.json"), failed)
+        _dump(os.path.join(output_dir, "_failed.json"), failed)
         by_error = {}
         for f in failed:
             by_error.setdefault(f["error"], []).append(f["id"])
-        log.error("drata", "records.failed", count=len(failed), distinct_errors=len(by_error), details=os.path.join(args.output_dir, "_failed.json"))
+        log.error("drata", "records.failed", count=len(failed), distinct_errors=len(by_error), details=os.path.join(output_dir, "_failed.json"))
         for msg, ids in list(by_error.items())[:3]:
             log.error("drata", "records.failed.error", count=len(ids), example_id=ids[0], message=msg)
         if any("Schema validation failed" in m for m in by_error):
             log.error("drata", "schema.mismatch", cause="resource_schema_outdated",
-                      remedy="edit the resource schema in Drata and paste schemas/vipr_unified.schema.json")
+                      remedy="edit the resource schema in Drata and paste " + schema_file)
     return 1 if failed else 0
 
 
-def _schema_mismatch(dc, conn, res, records):
+def _schema_mismatch(dc, conn, res, records, schema_file=SCHEMA_FILE):
     try:
         schema = dc.resource_schema(conn, res)
         if not isinstance(schema, dict):
@@ -371,15 +382,15 @@ def _schema_mismatch(dc, conn, res, records):
         extra = sorted({k for r in records for k in r if k not in declared}) if closed else []
         if missing or extra:
             log.error("schema", "mismatch", required_not_sent=missing[:8] or "none", sent_not_in_schema=extra[:8] or "none",
-                      pushed=False, remedy="edit the resource schema in Drata and paste schemas/vipr_unified.schema.json")
+                      pushed=False, remedy="edit the resource schema in Drata and paste " + schema_file)
             return True
-        _warn_undeclared_facts(declared, records)
+        _warn_undeclared_facts(declared, records, schema_file)
     except Exception as e:
         log.warn("schema", "check.skipped", error_type=type(e).__name__)
     return False
 
 
-def _warn_undeclared_facts(declared, records):
+def _warn_undeclared_facts(declared, records, schema_file=SCHEMA_FILE):
     if not isinstance(declared, dict):
         return
     facts = {k for r in records for k in r if k not in declared}
@@ -393,7 +404,7 @@ def _warn_undeclared_facts(declared, records):
             facts |= {"%s[].%s" % (array, k) for k in keys if k not in item_props}
     if facts:
         log.warn("schema", "facts_missing", count=len(facts), facts=sorted(facts)[:12],
-                 effect="custom tests cannot use these facts", remedy="paste schemas/vipr_unified.schema.json into the resource")
+                 effect="custom tests cannot use these facts", remedy="paste %s into the resource" % schema_file)
 
 
 def _verify(dc, conn, res, records):
@@ -438,6 +449,12 @@ def _verify(dc, conn, res, records):
 def run():
     code = main()
     if code:  # serverless reports SystemExit(0) as a failed task
+        sys.exit(code)
+
+
+def run_evidence():
+    code = main(["evidence"] + sys.argv[1:])
+    if code:
         sys.exit(code)
 
 

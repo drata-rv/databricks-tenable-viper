@@ -90,6 +90,50 @@ Resource id: `GET /public/v2/custom-connections/{id}?expand[]=customResources`, 
 
 Before sending, the run reads the resource schema: it aborts (exit 2) when the schema requires fields the records lack, and warns (`schema facts_missing`) when facts used by the records are not declared, since tests cannot see them. Upgrading from 0.14 adds the `vipr-ignores` record and its fields: paste the schema file again. Upgrading from 0.13 or earlier renames fields: edit the resource schema in Drata and paste the schema file before building tests, or use a new connection. Records from earlier versions are not removed by upsert; run once with `--push-mode session` or use a new connection.
 
+## Evidence pipeline
+
+The records above mirror the source, one per finding and host, so a test's evidence file grows with the data. `vipr-drata evidence` (entry point `vipr-drata-evidence`) is a second pipeline with a Drata connection of its own whose evidence file does not grow. It judges every item of a control action's population, so the verdict covers all the data, and sends per action one attestation, a seeded sample of occurrences and, only when the action fails, the worst exceptions: at most 9 x (1 + 25 + 25) records, about 200 KB, whatever the volume.
+
+| Assertion | Population | Compliant when |
+|---|---|---|
+| `scan-activity` | hosts holding open findings | seen within `SCAN_STALE_DAYS`; newest observation recent; no gap in the batch history |
+| `findings-prioritized` | open findings in scope | owner and SLA date |
+| `findings-ticketed` | open findings in scope | names a ticket |
+| `open-within-sla` | open findings in scope | not past SLA |
+| `remediation-within-sla` | findings closed in the window | closed on or before SLA |
+| `critical-patched-in-30-days` | critical findings, open or closed in the window | within the critical limit of days |
+| `ignores-governed` | ignored findings | source, owner and (by a person) rationale |
+| `severity-deviations-governed` | open findings differing from scanner or CVSS | owner and SLA date |
+| `data-reconciled` | open findings | in both tables, known severity, host; sources fresh, no rejects |
+
+Records `vipr-ev-<assertion>-attestation`, `-sample-NNN`, `-exception-NNN`; every one has `assertionId`, `recordKind`, `compliant` and `generatedAt`, so each test is `assertionId = X` and `compliant = true`. The attestation carries population, compliant count and share, target, a population checksum, the sample seed and method. Samples draw from compliant occurrences by default; the seed is the run date. Names of people never leave: a person's ignore carries no identity. Do not Exclude a sample or exception row in Drata: its id is a slot, not an item. Empty populations fail, except for ignores and severity deviations. Each run also writes `evidence_report.md` and `evidence_exceptions.json` (every exception) to the output directory.
+
+```
+vipr-drata evidence --local                # synthetic data, no Databricks, no push
+vipr-drata evidence --dry-run              # Databricks, no push
+vipr-drata evidence                        # push to EVIDENCE_CONNECTION_ID / EVIDENCE_RESOURCE_ID
+```
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `EVIDENCE_CONNECTION_ID`, `EVIDENCE_RESOURCE_ID` | | the evidence resource; must differ from `DRATA_CONNECTION_ID`/`DRATA_RESOURCE_ID` |
+| `EVIDENCE_RESOURCE_MAP` | | JSON of assertion id to resource id: one resource per assertion instead of one shared resource |
+| `EVIDENCE_PUSH_MODE` | `session` | `session` replaces the resource, falling back to `upsert`; `upsert` overwrites every unused slot with a `vacant` placeholder the tests skip |
+| `EVIDENCE_SAMPLE_SIZE` | `25` | sample rows per assertion, 1-100 |
+| `EVIDENCE_EXCEPTION_CAP` | `25` | exception rows per failing assertion, 0-100 |
+| `EVIDENCE_SEVERITIES` | `critical,high` | severities in scope of the finding assertions |
+| `EVIDENCE_TARGETS` | | JSON of assertion id to required percent, default 100 each |
+| `EVIDENCE_WINDOW_DAYS`, `EVIDENCE_CRITICAL_DAYS` | `90`, `30` | window for closed findings; limit for criticals |
+| `EVIDENCE_HISTORY_DAYS` | `30` | batch history read for scan cadence (one aggregate query on the daily table) |
+| `EVIDENCE_SAMPLE_BASIS` | `compliant` | `compliant`, or `all` (a deviation in the sample then fails the test) |
+| `EVIDENCE_SEED` | run date | pin to repeat a sample |
+| `EVIDENCE_ALLOW_EMPTY` | | assertion ids allowed to have no items |
+| `EVIDENCE_MAX_RECORDS` | `1000` | abort above this |
+
+It reads the same tables and settings as the main run. Create the evidence connection from [`schemas/vipr_evidence.schema.json`](schemas/vipr_evidence.schema.json) (display name key `displayName`), then `python custom-tests/create_drafts.py --catalog evidence_catalog.json`. Tests: [`custom-tests/evidence.md`](custom-tests/evidence.md). Regenerate the schema, catalog and document with `python -m vipr_drata.evidence.schema` and `python custom-tests/render.py`.
+
+A Databricks job runs it with `entry_point: vipr-drata-evidence` and the same `--workspace`, `--warehouse-id` and table `--env` parameters as the sync job, plus `EVIDENCE_CONNECTION_ID` and `EVIDENCE_RESOURCE_ID`; add it as a second job in `databricks.yml` with its own variables.
+
 ## Databricks
 
 Set `DATABRICKS_{HOST,TOKEN,CLIENT_ID,CLIENT_SECRET}_{TEST|PROD}`, `DATABRICKS_WAREHOUSE_ID`, `VIPR_FINDINGS_TABLE` and `VIPR_ASSETS_TABLE` in `.env`. `--workspace test|prod` picks which set.

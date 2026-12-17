@@ -8,6 +8,8 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / "src"))
 import rules  # noqa: E402
 from vipr_drata.batching import build_records  # noqa: E402
+from vipr_drata.evidence.assertions import ASSERTIONS  # noqa: E402
+from vipr_drata.evidence.schema import facts as evidence_facts  # noqa: E402
 
 UI_ORDER = ["equal", "notEqual", "in", "notIn", "contains", "doesNotContain", "startsWith", "endsWith", "lessThan",
             "lessThanOrEqual", "greaterThan", "greaterThanOrEqual", "exist", "empty", "isBefore", "isAfter",
@@ -78,5 +80,38 @@ def render():
     return "\n".join(out)
 
 
+FRESH = {"fact": "generatedAt", "operator": "withinLastDays", "value": 2}
+NOT_VACANT = {"fact": "recordKind", "operator": "notEqual", "value": "vacant"}
+
+
+def evidence_catalog():
+    tests = []
+    for a in ASSERTIONS:
+        own = a.id != "data-reconciled"
+        tests.append({
+            "id": a.id, "name": "Vipr Evidence - " + a.title, "editor": "Builder", "description": a.description,
+            "controls": [{"id": c, "name": n} for c, n in a.controls],
+            "filter": {"mode": "inclusion", "evaluator": {"all": [{"fact": "assertionId", "operator": "equal", "value": a.id}, NOT_VACANT]
+                                                         + ([FRESH] if own else [])}},
+            "condition": {"all": [{"fact": "compliant", "operator": "equal", "value": True}] + ([] if own else [FRESH])},
+            "note": a.note})
+    return tests
+
+
+def render_evidence():
+    kinds = {"string": "string", "boolean": "boolean", "integer": "number", "number": "number"}
+    out = [(HERE / "evidence_intro.md").read_text().rstrip(), "", "## Facts", "", "| Fact | Type |", "|---|---|"]
+    out += ["| `%s` | %s |" % (k, kinds[v]) for k, v in sorted(evidence_facts().items())]
+    out += ["", "## Tests", ""]
+    for n, t in enumerate(evidence_catalog(), 1):
+        controls = "; ".join("%s %s" % (c["id"], c["name"]) for c in t["controls"])
+        out += ["### %d. %s" % (n, t["name"]), "", "- Controls: %s" % controls, "- Editor: %s" % t["editor"],
+                "- Description: %s" % t["description"]] + (["- Note: %s" % t["note"]] if t.get("note") else []) + [
+               "", "Filtering criteria, Inclusion:", "", block(t["filter"]["evaluator"]), "", "Condition:", "", block(t["condition"]), ""]
+    return "\n".join(out)
+
+
 if __name__ == "__main__":
     (HERE / "README.md").write_text(render())
+    (HERE / "evidence_catalog.json").write_text(json.dumps(evidence_catalog(), indent=2) + "\n")
+    (HERE / "evidence.md").write_text(render_evidence())

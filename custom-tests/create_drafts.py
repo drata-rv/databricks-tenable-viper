@@ -74,8 +74,8 @@ def unwrap(body):
     return body["data"] if isinstance(body, dict) and isinstance(body.get("data"), dict) else body
 
 
-def load_catalog(only=None):
-    tests = json.loads((HERE / "catalog.json").read_text())
+def load_catalog(only=None, name="catalog.json"):
+    tests = json.loads((HERE / name).read_text())
     wanted = {t.strip() for t in only.split(",") if t.strip()} if only else None
     unknown = sorted(wanted - {t["id"] for t in tests}) if wanted else []
     if unknown:
@@ -214,7 +214,8 @@ def build_parser():
     p.add_argument("--update", action="store_true", help="replace the logic of drafts this tool already created")
     p.add_argument("--retry-uncertain", action="store_true", help="create tests whose earlier create timed out")
     p.add_argument("--prod", action="store_true", help="use DRATA_API_KEY_PROD")
-    p.add_argument("--state", default=str(STATE))
+    p.add_argument("--catalog", default="catalog.json", help="catalog.json (partitions and items) or evidence_catalog.json")
+    p.add_argument("--state", default=None, help="default: one state file per catalog")
     return p
 
 
@@ -226,13 +227,15 @@ def main(argv=None, session=None):
         except ImportError:
             pass
     args = build_parser().parse_args(argv)
+    if not args.state:
+        args.state = str(STATE if args.catalog == "catalog.json" else STATE.with_name("custom-test-drafts-%s.json" % pathlib.Path(args.catalog).stem))
     log.start(path=str(STATE.parent / "_drafts.log"))
     try:
         if not args.connection_id:
             raise ConfigError("connection id required (--connection-id or DRATA_CONNECTION_ID)")
         key = os.getenv("DRATA_DEPLOY_API_KEY") or drata_api_key(args.prod)
         api = Api(os.getenv("DRATA_API_BASE") or "https://public-api.drata.com", key, session)
-        return deploy(api, load_catalog(args.only), args)
+        return deploy(api, load_catalog(args.only, args.catalog), args)
     except ConfigError as e:
         log.error("drafts", "config.invalid", detail=str(e))
         return 2

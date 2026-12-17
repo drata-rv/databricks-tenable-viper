@@ -1,0 +1,458 @@
+[
+  {
+    "id": "scan-activity",
+    "name": "Vipr Evidence - Vulnerability scanning is active across hosts",
+    "editor": "Builder",
+    "description": "Hosts holding open findings were observed by the scanner within the stale window, the newest observation is recent, and the daily batches show no gap longer than the window.",
+    "controls": [
+      {
+        "id": "DCF-18",
+        "name": "Vulnerability Scans"
+      },
+      {
+        "id": "DCF-455",
+        "name": "Quarterly Internal Vulnerability Scans"
+      }
+    ],
+    "filter": {
+      "mode": "inclusion",
+      "evaluator": {
+        "all": [
+          {
+            "fact": "assertionId",
+            "operator": "equal",
+            "value": "scan-activity"
+          },
+          {
+            "fact": "recordKind",
+            "operator": "notEqual",
+            "value": "vacant"
+          },
+          {
+            "fact": "generatedAt",
+            "operator": "withinLastDays",
+            "value": 2
+          }
+        ]
+      }
+    },
+    "condition": {
+      "all": [
+        {
+          "fact": "compliant",
+          "operator": "equal",
+          "value": true
+        }
+      ]
+    },
+    "note": "Needs the daily load: the host last-seen date is the newest observation of its open findings. When the daily table keeps earlier batches, the attestation also reports the scan days covered and the longest gap between them."
+  },
+  {
+    "id": "findings-prioritized",
+    "name": "Vipr Evidence - Open findings are prioritized with an owner and an SLA",
+    "editor": "Builder",
+    "description": "Every open finding in scope carries a Vipr severity, a remediation owner and an SLA date. A sample shows the scanner rating, the Vipr rating and the owner and SLA assigned.",
+    "controls": [
+      {
+        "id": "DCF-23",
+        "name": "Security Issues are Prioritized"
+      },
+      {
+        "id": "DCF-20",
+        "name": "Name to confirm in tenant"
+      },
+      {
+        "id": "DCF-16",
+        "name": "Name to confirm in tenant"
+      }
+    ],
+    "filter": {
+      "mode": "inclusion",
+      "evaluator": {
+        "all": [
+          {
+            "fact": "assertionId",
+            "operator": "equal",
+            "value": "findings-prioritized"
+          },
+          {
+            "fact": "recordKind",
+            "operator": "notEqual",
+            "value": "vacant"
+          },
+          {
+            "fact": "generatedAt",
+            "operator": "withinLastDays",
+            "value": 2
+          }
+        ]
+      }
+    },
+    "condition": {
+      "all": [
+        {
+          "fact": "compliant",
+          "operator": "equal",
+          "value": true
+        }
+      ]
+    },
+    "note": null
+  },
+  {
+    "id": "findings-ticketed",
+    "name": "Vipr Evidence - Open findings are tracked in tickets",
+    "editor": "Builder",
+    "description": "Every open finding in scope names a remediation ticket. A sample shows the ticket, owner and SLA of each finding.",
+    "controls": [
+      {
+        "id": "DCF-18",
+        "name": "Vulnerability Scans"
+      },
+      {
+        "id": "DCF-315",
+        "name": "Management of Security Vulnerabilities"
+      }
+    ],
+    "filter": {
+      "mode": "inclusion",
+      "evaluator": {
+        "all": [
+          {
+            "fact": "assertionId",
+            "operator": "equal",
+            "value": "findings-ticketed"
+          },
+          {
+            "fact": "recordKind",
+            "operator": "notEqual",
+            "value": "vacant"
+          },
+          {
+            "fact": "generatedAt",
+            "operator": "withinLastDays",
+            "value": 2
+          }
+        ]
+      }
+    },
+    "condition": {
+      "all": [
+        {
+          "fact": "compliant",
+          "operator": "equal",
+          "value": true
+        }
+      ]
+    },
+    "note": null
+  },
+  {
+    "id": "open-within-sla",
+    "name": "Vipr Evidence - Open findings are within their SLA",
+    "editor": "Builder",
+    "description": "No open finding in scope is past its SLA date. A sample shows the SLA date and time remaining of open findings.",
+    "controls": [
+      {
+        "id": "DCF-160",
+        "name": "Service Level Agreements (SLAs) for Security"
+      },
+      {
+        "id": "DCF-456",
+        "name": "Vulnerabilities Identified and Resolved"
+      },
+      {
+        "id": "DCF-24",
+        "name": "SLA for Security Bugs"
+      },
+      {
+        "id": "DCF-18",
+        "name": "Vulnerability Scans"
+      }
+    ],
+    "filter": {
+      "mode": "inclusion",
+      "evaluator": {
+        "all": [
+          {
+            "fact": "assertionId",
+            "operator": "equal",
+            "value": "open-within-sla"
+          },
+          {
+            "fact": "recordKind",
+            "operator": "notEqual",
+            "value": "vacant"
+          },
+          {
+            "fact": "generatedAt",
+            "operator": "withinLastDays",
+            "value": 2
+          }
+        ]
+      }
+    },
+    "condition": {
+      "all": [
+        {
+          "fact": "compliant",
+          "operator": "equal",
+          "value": true
+        }
+      ]
+    },
+    "note": null
+  },
+  {
+    "id": "remediation-within-sla",
+    "name": "Vipr Evidence - Findings are remediated within their SLA",
+    "editor": "Builder",
+    "description": "Findings closed in the window were closed on or before their SLA date. A sample shows closures with found, closed and SLA dates.",
+    "controls": [
+      {
+        "id": "DCF-160",
+        "name": "Service Level Agreements (SLAs) for Security"
+      },
+      {
+        "id": "DCF-456",
+        "name": "Vulnerabilities Identified and Resolved"
+      },
+      {
+        "id": "DCF-24",
+        "name": "SLA for Security Bugs"
+      }
+    ],
+    "filter": {
+      "mode": "inclusion",
+      "evaluator": {
+        "all": [
+          {
+            "fact": "assertionId",
+            "operator": "equal",
+            "value": "remediation-within-sla"
+          },
+          {
+            "fact": "recordKind",
+            "operator": "notEqual",
+            "value": "vacant"
+          },
+          {
+            "fact": "generatedAt",
+            "operator": "withinLastDays",
+            "value": 2
+          }
+        ]
+      }
+    },
+    "condition": {
+      "all": [
+        {
+          "fact": "compliant",
+          "operator": "equal",
+          "value": true
+        }
+      ]
+    },
+    "note": "Passes only when findings closed in the window. An empty window fails unless the assertion is listed in EVIDENCE_ALLOW_EMPTY."
+  },
+  {
+    "id": "critical-patched-in-30-days",
+    "name": "Vipr Evidence - Critical findings are remediated within the critical window",
+    "editor": "Builder",
+    "description": "Critical findings closed in the window were closed within the critical limit of days from first sight, and no open critical finding is older than the limit.",
+    "controls": [
+      {
+        "id": "DCF-297",
+        "name": "Critical Patches Installed"
+      },
+      {
+        "id": "DCF-24",
+        "name": "SLA for Security Bugs"
+      }
+    ],
+    "filter": {
+      "mode": "inclusion",
+      "evaluator": {
+        "all": [
+          {
+            "fact": "assertionId",
+            "operator": "equal",
+            "value": "critical-patched-in-30-days"
+          },
+          {
+            "fact": "recordKind",
+            "operator": "notEqual",
+            "value": "vacant"
+          },
+          {
+            "fact": "generatedAt",
+            "operator": "withinLastDays",
+            "value": 2
+          }
+        ]
+      }
+    },
+    "condition": {
+      "all": [
+        {
+          "fact": "compliant",
+          "operator": "equal",
+          "value": true
+        }
+      ]
+    },
+    "note": null
+  },
+  {
+    "id": "ignores-governed",
+    "name": "Vipr Evidence - Ignored findings have a source, an owner and a rationale",
+    "editor": "Builder",
+    "description": "Every ignored finding records who or what ignored it and has an owner; a finding ignored by a person also has a rationale. A sample shows how ignores are recorded.",
+    "controls": [
+      {
+        "id": "DCF-15",
+        "name": "Name to confirm in tenant"
+      },
+      {
+        "id": "DCF-17",
+        "name": "Name to confirm in tenant"
+      },
+      {
+        "id": "DCF-183",
+        "name": "Vulnerability Management"
+      }
+    ],
+    "filter": {
+      "mode": "inclusion",
+      "evaluator": {
+        "all": [
+          {
+            "fact": "assertionId",
+            "operator": "equal",
+            "value": "ignores-governed"
+          },
+          {
+            "fact": "recordKind",
+            "operator": "notEqual",
+            "value": "vacant"
+          },
+          {
+            "fact": "generatedAt",
+            "operator": "withinLastDays",
+            "value": 2
+          }
+        ]
+      }
+    },
+    "condition": {
+      "all": [
+        {
+          "fact": "compliant",
+          "operator": "equal",
+          "value": true
+        }
+      ]
+    },
+    "note": "An empty population passes: there is nothing to govern."
+  },
+  {
+    "id": "severity-deviations-governed",
+    "name": "Vipr Evidence - Severity deviations have an owner and an SLA",
+    "editor": "Builder",
+    "description": "Every open finding whose Vipr severity differs from the scanner rating or the CVSS band, in either direction, has an owner and an SLA date.",
+    "controls": [
+      {
+        "id": "DCF-23",
+        "name": "Security Issues are Prioritized"
+      },
+      {
+        "id": "DCF-183",
+        "name": "Vulnerability Management"
+      },
+      {
+        "id": "DCF-24",
+        "name": "SLA for Security Bugs"
+      }
+    ],
+    "filter": {
+      "mode": "inclusion",
+      "evaluator": {
+        "all": [
+          {
+            "fact": "assertionId",
+            "operator": "equal",
+            "value": "severity-deviations-governed"
+          },
+          {
+            "fact": "recordKind",
+            "operator": "notEqual",
+            "value": "vacant"
+          },
+          {
+            "fact": "generatedAt",
+            "operator": "withinLastDays",
+            "value": 2
+          }
+        ]
+      }
+    },
+    "condition": {
+      "all": [
+        {
+          "fact": "compliant",
+          "operator": "equal",
+          "value": true
+        }
+      ]
+    },
+    "note": "An empty population passes: there is nothing to govern. The scanner comparison needs SCANNER_TOOL."
+  },
+  {
+    "id": "data-reconciled",
+    "name": "Vipr Evidence - Source data is fresh and reconciles across tables",
+    "editor": "Builder",
+    "description": "The source tables are within the allowed age, no source row was rejected, and every open finding is in both the daily load and the bulk table, has a known severity and a host.",
+    "controls": [
+      {
+        "id": "DCF-18",
+        "name": "Vulnerability Scans"
+      },
+      {
+        "id": "DCF-456",
+        "name": "Vulnerabilities Identified and Resolved"
+      }
+    ],
+    "filter": {
+      "mode": "inclusion",
+      "evaluator": {
+        "all": [
+          {
+            "fact": "assertionId",
+            "operator": "equal",
+            "value": "data-reconciled"
+          },
+          {
+            "fact": "recordKind",
+            "operator": "notEqual",
+            "value": "vacant"
+          }
+        ]
+      }
+    },
+    "condition": {
+      "all": [
+        {
+          "fact": "compliant",
+          "operator": "equal",
+          "value": true
+        },
+        {
+          "fact": "generatedAt",
+          "operator": "withinLastDays",
+          "value": 2
+        }
+      ]
+    },
+    "note": "Only this test checks freshness and the sync: it also fails when its record is older than 2 days. The others skip records older than 2 days, so a stopped sync leaves them with no results."
+  }
+]

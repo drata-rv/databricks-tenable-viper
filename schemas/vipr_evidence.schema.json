@@ -1,0 +1,515 @@
+{
+  "type": "object",
+  "properties": {
+    "assertionId": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "assertionTitle": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "assetResolved": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "cadenceKnown": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "closedAt": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "compliant": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "compliantCount": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "compliantPct": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "controls": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "criticalCount": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "criticalExceptionCount": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "cvssSeverity": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "dailyLoadOnlyFindingCount": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "daysOpen": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "daysOverdue": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "daysSinceSeen": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "daysToClose": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "displayName": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "evidencePeriod": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "evidenceSummary": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "exceptionCount": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "exceptionsListed": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "findingsWithoutAssetCount": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "firstSeen": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "generatedAt": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "hasOwner": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "hasTicket": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "highCount": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "highExceptionCount": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "historyBatchDays": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "ignoredBy": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "ignoredByPerson": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "ignoredByPersonCount": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "ignoredByRuleCount": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "ignoredHasRationale": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "ignoredType": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "inDailyLoad": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "inFindingsTable": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "infoCount": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "infoExceptionCount": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "itemId": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "itemKind": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "itemName": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "lastSeen": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "longestGapDays": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "lowCount": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "lowExceptionCount": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "medianDaysToClose": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "mediumCount": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "mediumExceptionCount": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "methodVersion": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "newestObservationAgeDays": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "newestObservationAt": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "openFindingCount": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "openFindingsNotInDailyLoadCount": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "owningTeam": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "populationChecksum": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "populationCount": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "reason": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "recordKind": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "recordType": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "rejectedCount": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "sampleBasis": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "sampleMethod": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "sampleSeed": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "sampleSize": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "scanDaysCovered": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "scannerSeverity": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "scopeSeverities": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "severity": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "severityChanged": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "severityDirection": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "slaDate": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "sourceAgeDays": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "sourceAsOf": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "sourceFresh": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "targetPct": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "ticketKey": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "undeterminedCount": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "unknownCount": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "unknownExceptionCount": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "unknownSeverityCount": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "windowDays": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "id",
+    "recordType",
+    "displayName"
+  ],
+  "additionalProperties": true
+}
