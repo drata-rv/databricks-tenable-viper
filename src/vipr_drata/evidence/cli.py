@@ -14,6 +14,7 @@ from ..etl.sample_data import write_sample_data, write_scale_data
 from ..transform import build_payloads
 from .assertions import ASSERTIONS
 from .build import build_evidence, max_records, vacant_records
+from .closures import closed_findings, closed_table, fetch_closed, local_closed
 from .history import cadence, fetch_history, local_history
 from .policy import Policy, check_limits, parse_allow_empty, parse_resource_map, parse_severities, parse_targets
 from .report import render_report, source_profile
@@ -84,6 +85,20 @@ def _source_dates(tables, now, limit):
     return dates
 
 
+def _closed(client, args, policy):
+    table = closed_table()
+    if not table:
+        log.warn("evidence", "closed.skipped", reason="no_closed_table", remedy="set EVIDENCE_CLOSED_TABLE")
+        return None
+    try:
+        rows = fetch_closed(client, args.warehouse_id, table, policy.window_days)
+    except Exception as e:
+        log.warn("evidence", "closed.unavailable", error_type=type(e).__name__, detail=str(e)[:300], table=table)
+        return None
+    log.info("evidence", "closed.read", rows=len(rows), table=table, window_days=policy.window_days)
+    return rows
+
+
 def _history(client, args, tables, now, policy):
     spec = next(s for s in TABLE_REGISTRY if s.label == "open_findings")
     if args.local:
@@ -112,11 +127,13 @@ def _load(args, now, policy):
             log.info("local", "data.generated", kind="sample", path=args.local_data)
         tables = load_local_tables(args.local_data)
         log.info("local", "tables.loaded", path=args.local_data, **{k: len(v) for k, v in tables.items()})
+        tables["closed_rows"] = local_closed(args.local_data)
         return tables, _history(None, args, tables, now, policy)
     client = get_client_for_env(args.workspace, args.profile or None)
     log.info("extract", "connect", workspace=args.workspace, profile=args.profile or None)
     tables = extract_all(client, args.warehouse_id)
     log.info("extract", "complete", **{k: len(v) for k, v in tables.items()})
+    tables["closed_rows"] = _closed(client, args, policy)
     return tables, _history(client, args, tables, now, policy)
 
 
@@ -191,6 +208,9 @@ def evidence_main(argv, bad_pairs=()):
                                                open_rows=tables.get("open_findings"), now=now)
     if tables.get("open_findings") is None:
         log.warn("evidence", "daily_load.missing", effect="scan_activity_undetermined", remedy="set VIPR_OPEN_FINDINGS_TABLE")
+    closed = closed_findings(tables.get("closed_rows") or [], {f.get("displayId") for f in findings})
+    findings = findings + closed
+    log.info("evidence", "closed.merged", rows=len(tables.get("closed_rows") or []), added=len(closed))
     log.info("evidence", "derive.complete", findings=len(findings), hosts=len(hosts), rejected=len(rejected))
     dates = _source_dates(tables, now, args.max_source_age_days)
     stamp = freshness(now, dates, args.max_source_age_days)

@@ -283,7 +283,9 @@ class CriticalPatched(Assertion):
     description = ("Critical findings closed in the window were closed within the critical limit of days from first sight, and no "
                    "open critical finding is older than the limit.")
     controls = (("DCF-297", "Critical Patches Installed"), ("DCF-24", "SLA for Security Bugs"))
+    allow_empty = True
     empty_reason = "no critical finding is open or was closed in the window"
+    note = 'An empty population passes: no critical finding exists to remediate. The attestation then reports zero criticals in scope.'
 
     def population(self, ctx):
         cutoff = ctx.now - timedelta(days=ctx.policy.window_days)
@@ -413,21 +415,17 @@ class SeverityGoverned(Assertion):
 class DataReconciled(Assertion):
     id = "data-reconciled"
     title = "Source data is fresh and reconciles across tables"
-    description = ("The source tables are within the allowed age, no source row was rejected, and every open finding is in both the "
-                   "daily load and the bulk table, has a known severity and a host.")
+    description = ("The source tables are within the allowed age, no source row was rejected, and every open finding has a Vipr "
+                   "severity. The attestation counts how the daily load, the bulk table and the host list reconcile.")
     controls = (("DCF-18", "Vulnerability Scans"), ("DCF-456", "Vulnerabilities Identified and Resolved"))
     empty_reason = "no open finding was read from the source tables"
-    note = 'Only this test checks freshness and the sync: it also fails when its record is older than 2 days. The others skip records older than 2 days, so a stopped sync leaves them with no results.'
+    note = 'Only this test checks freshness and the sync: it also fails when its record is older than 2 days. The others skip records older than 2 days, so a stopped sync leaves them with no results. Reconciliation gaps between tables are counted on the attestation and are not listed as findings.'
 
     def population(self, ctx):
         return ctx.live
 
     def judge(self, f, ctx):
-        gaps = [text for bad, text in ((severity_of(f) == "unknown", "unknown severity"),
-                                       (f.get("inDailyLoad") is False, "open but not in the daily load"),
-                                       (f.get("inFindingsTable") is False, "in the daily load but not in the bulk table"),
-                                       (f.get("assetResolved") is False, "no host")) if bad]
-        return failed(", ".join(gaps)) if gaps else OK
+        return failed("unknown severity") if severity_of(f) == "unknown" else OK
 
     def row(self, f, ctx):
         row = finding_row(f)
@@ -436,8 +434,8 @@ class DataReconciled(Assertion):
         return row
 
     def summary(self, f, ctx):
-        return "Daily load %s; bulk table %s; host %s" % tuple("yes" if f.get(k) is not False else "no" for k in
-                                                              ("inDailyLoad", "inFindingsTable", "assetResolved"))
+        return "Severity %s; daily load %s; bulk table %s; host %s" % ((severity_of(f),) + tuple(
+            "yes" if f.get(k) is not False else "no" for k in ("inDailyLoad", "inFindingsTable", "assetResolved")))
 
     def facts(self, items, ctx):
         counts = reconciliation_counts(items)

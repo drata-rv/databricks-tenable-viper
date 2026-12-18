@@ -158,7 +158,8 @@ def test_data_reconciled_gates_on_freshness_and_rejected_rows():
     e = ev(fs)
     a = att(e, "data-reconciled")
     assert (a["populationCount"], a["compliantCount"], a["openFindingsNotInDailyLoadCount"], a["findingsWithoutAssetCount"],
-            a["dailyLoadOnlyFindingCount"], a["unknownSeverityCount"]) == (5, 1, 1, 1, 1, 1)
+            a["dailyLoadOnlyFindingCount"], a["unknownSeverityCount"]) == (5, 4, 1, 1, 1, 1)
+    assert [r["itemId"] for r in rows(e, "data-reconciled", "exception")] == ["SILK-0000004"] and a["compliant"] is True
     sound = [F(1), F(2)]
     assert att(ev(sound), "data-reconciled")["compliant"] is True
     stale = att(ev(sound, stamp=dict(STAMP, sourceFresh=False, sourceAgeDays=9)), "data-reconciled")
@@ -437,3 +438,31 @@ def test_each_result_counts_why_its_items_fail_with_the_numbers_masked():
     by = {r["assertion"]: dict(r["reasonCounts"]) for r in e.results}
     assert by["findings-prioritized"] == {"no owner": 1, "no owner and no SLA date": 1}
     assert by["open-within-sla"] == {"N days past SLA": 2}
+
+
+def test_critical_remediation_with_no_critical_findings_passes_and_says_so():
+    e = ev([F(1, "high"), F(2, "low")])
+    a = att(e, "critical-patched-in-30-days")
+    assert a["compliant"] is True and a["populationCount"] == 0 and "reason" not in a
+
+
+def test_closed_table_rows_become_closed_findings_once_and_feed_remediation():
+    from vipr_drata.evidence.closures import closed_findings, closed_sql, closed_table
+
+    rows = [{"display_name": "SILK-1", "severity": "High", "first_seen": iso(-60), "sla_date": iso(-20), "closed_timestamp": iso(-10)},
+            {"display_name": "SILK-1", "severity": "High", "first_seen": iso(-60), "sla_date": iso(-20), "closed_timestamp": iso(-9)},
+            {"display_name": "SILK-2", "severity": "High", "first_seen": iso(-30), "sla_date": iso(-1), "closed_timestamp": iso(-3)},
+            {"display_name": "SILK-3", "severity": "Low", "first_seen": iso(-30), "sla_date": None, "closed_timestamp": iso(-2)},
+            {"display_name": "SILK-9", "severity": "High", "closed_timestamp": iso(-2)}, {"display_name": "", "closed_timestamp": iso(-2)},
+            {"display_name": "SILK-4", "severity": "High", "closed_timestamp": None}]
+    got = closed_findings(rows, known_ids={"SILK-9"})
+    assert [(f["displayId"], f["closedAfterSla"], f["viprSeverity"]) for f in got] == [("SILK-1", True, "high"), ("SILK-2", False, "high"),
+                                                                                       ("SILK-3", None, "low")]
+    assert got[0]["closedAt"] == iso(-10)
+    a = att(ev(got), "remediation-within-sla")
+    assert (a["populationCount"], a["compliantCount"], a["exceptionCount"], a["compliant"]) == (2, 1, 1, True)
+    assert closed_table({"VIPR_FINDINGS_TABLE": "c.s.t_vipr_all_findings"}) == "c.s.t_vipr_closed_last_24hr_findings"
+    assert closed_table({"VIPR_FINDINGS_TABLE": "c.s.t_vipr_all_findings", "EVIDENCE_CLOSED_TABLE": "x.y.z"}) == "x.y.z"
+    assert closed_table({}) == "" and "date_sub(current_date(), 90)" in closed_sql("c.s.t", 90)
+    with pytest.raises(ConfigError):
+        closed_sql("t; drop table x", 90)

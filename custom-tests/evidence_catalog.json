@@ -301,7 +301,7 @@
         }
       ]
     },
-    "note": null
+    "note": "An empty population passes: no critical finding exists to remediate. The attestation then reports zero criticals in scope."
   },
   {
     "id": "ignores-governed",
@@ -411,7 +411,7 @@
     "id": "data-reconciled",
     "name": "Vipr Evidence - Source data is fresh and reconciles across tables",
     "editor": "Builder",
-    "description": "The source tables are within the allowed age, no source row was rejected, and every open finding is in both the daily load and the bulk table, has a known severity and a host.",
+    "description": "The source tables are within the allowed age, no source row was rejected, and every open finding has a Vipr severity. The attestation counts how the daily load, the bulk table and the host list reconcile.",
     "controls": [
       {
         "id": "DCF-18",
@@ -453,6 +453,6 @@
         }
       ]
     },
-    "note": "Only this test checks freshness and the sync: it also fails when its record is older than 2 days. The others skip records older than 2 days, so a stopped sync leaves them with no results."
+    "note": "Only this test checks freshness and the sync: it also fails when its record is older than 2 days. The others skip records older than 2 days, so a stopped sync leaves them with no results. Reconciliation gaps between tables are counted on the attestation and are not listed as findings."
   }
 ]
