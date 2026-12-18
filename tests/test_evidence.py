@@ -425,10 +425,11 @@ def test_the_report_counts_the_source_findings_by_severity_so_an_empty_populatio
                 F(4, "high", closedAt=iso(-400), **closed), F(5, "medium", open=None)]
     prof = source_profile(findings, NOW, 90)
     assert prof["newest_closed"] == iso(-10)[:10]
-    assert dict(prof["rows"]["critical"]) == {"total": 2, "open": 1, "ignored": 1}
+    assert dict(prof["rows"]["critical"]) == {"total": 2, "open": 1, "ignored": 1, "open_owner": 1, "open_sla": 1, "open_ticket": 1, "ignored_owner": 1}
     assert prof["rows"]["high"]["closed"] == 2 and prof["rows"]["high"]["closed_in_window"] == 1
     assert prof["rows"]["medium"]["open_unknown"] == 1
     text = render_report(ev(findings).results, Policy(seed="s"), STAMP, prof)
+    assert "| critical | 1 | 1 | 1 | 1 | 1 | 0 |" in text
     assert "## Source findings" in text and "| critical | 2 | 1 | 0 | 0 | 1 | 0 |" in text and "| high | 2 | 0 | 2 | 1 | 0 | 0 |" in text
 
 

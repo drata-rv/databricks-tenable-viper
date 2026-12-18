@@ -14,8 +14,12 @@ def source_profile(findings, now, window_days):
         c["total"] += 1
         if f.get("ignored") is True:
             c["ignored"] += 1
+            c["ignored_owner"] += 1 if f.get("hasOwner") is True else 0
         elif f.get("open") is True:
             c["open"] += 1
+            c["open_owner"] += 1 if f.get("hasOwner") is True else 0
+            c["open_sla"] += 1 if f.get("slaDate") else 0
+            c["open_ticket"] += 1 if f.get("missingTicket") is False else 0
         elif f.get("open") is False:
             c["closed"] += 1
             c["closed_in_window"] += 1 if closed_since(f, cutoff) else 0
@@ -34,6 +38,11 @@ def render_source(profile, window_days):
     for sev in order:
         c = profile["rows"][sev]
         head.append("| %s | %d | %d | %d | %d | %d | %d |" % (sev, c["total"], c["open"], c["closed"], c["closed_in_window"], c["ignored"], c["open_unknown"]))
+    head += ["", "Open findings carrying each field, and ignored findings with an owner.", "",
+             "| Severity | Open | With owner | With SLA date | With ticket | Ignored | Ignored with owner |", "|---|---|---|---|---|---|---|"]
+    for sev in order:
+        c = profile["rows"][sev]
+        head.append("| %s | %d | %d | %d | %d | %d | %d |" % (sev, c["open"], c["open_owner"], c["open_sla"], c["open_ticket"], c["ignored"], c["ignored_owner"]))
     return head
 
 
