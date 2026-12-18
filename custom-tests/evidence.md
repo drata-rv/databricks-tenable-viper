@@ -8,7 +8,7 @@ Each test is one control action. A run judges every item of the action's populat
 
 | Record | `recordKind` | Count | Content |
 |---|---|---|---|
-| Attestation | `attestation` | 1 | population, compliant count and share, target, checksum, source dates; `compliant` is the verdict |
+| Attestation | `attestation` | 1 | population, compliant count and share, target, checksum, source dates; `compliant` is false only when no exception row can carry the failure (empty population, stale source, scan gap) |
 | Sample | `sample` | up to `EVIDENCE_SAMPLE_SIZE` (25) | seeded random occurrences of the action, each with its dates, owner and ticket |
 | Exception | `exception` | up to `EVIDENCE_EXCEPTION_CAP` (25), only when the verdict fails | the worst items that miss the control |
 
@@ -31,7 +31,7 @@ Create a Custom connection from `schemas/vipr_evidence.schema.json` (display nam
 
 ## Reading a result
 
-Drata has no percentage threshold, so the target lives in the attestation: `EVIDENCE_TARGETS` sets it per assertion (default 100). When the attestation misses its target, the exception rows fail too and each names one finding or host. When it meets the target, the exceptions are counted on the attestation (`exceptionCount`) and not listed. The sample rows are drawn from compliant occurrences by default (`EVIDENCE_SAMPLE_BASIS=compliant`); `all` draws from the whole population and a deviation in the sample then fails the test.
+Drata has no percentage threshold, so the target lives in the attestation: `EVIDENCE_TARGETS` sets it per assertion (default 100). When the attestation misses its target, the exception rows fail and each names one finding or host; the attestation itself passes, its `reason` states the miss, so the findings list holds only items someone can fix. When it meets the target, the exceptions are counted on the attestation (`exceptionCount`) and not listed. The sample rows are drawn from compliant occurrences by default (`EVIDENCE_SAMPLE_BASIS=compliant`); `all` draws from the whole population and a deviation in the sample then fails the test.
 
 Each record carries `generatedAt`, and every filter except the freshness test's skips records older than 2 days.
 

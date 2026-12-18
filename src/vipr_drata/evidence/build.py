@@ -84,6 +84,7 @@ def build_assertion(assertion, ctx):
     bad_ids = {assertion.item_id(i) for i, _ in bad}
     listed = sorted(bad, key=lambda iv: assertion.worst(iv[0], ctx))[:policy.exception_cap] if not compliant else []
     listed_ids = {assertion.item_id(i) for i, _ in listed}
+    carrier = not compliant and not listed
     pool = good if policy.sample_basis == "compliant" else [iv for iv in judged if assertion.item_id(iv[0]) not in listed_ids]
     verdicts = {assertion.item_id(i): v for i, v in pool}
     sample = stratified([i for i, _ in pool], policy.sample_size, policy.seed, assertion.id, assertion.item_id,
@@ -92,9 +93,10 @@ def build_assertion(assertion, ctx):
     summary = ("%d %s in scope; %d compliant (%s%%); target %.2f%%; exceptions %d; sample %d, seed %s" %
                (n, assertion.noun, len(good), "n/a" if pct is None else "%.2f" % pct, target, len(bad), len(sample), policy.seed))
     attestation = {
-        "id": _id(assertion, "attestation"), "displayName": cap("ATTESTATION - %s: %s" % (assertion.title, "no items in scope" if pct is None else
+        "id": _id(assertion, "attestation"), "displayName": cap("ATTESTATION - %s: %s" % (assertion.title, "; ".join(reasons) if carrier else
+                                                   "no items in scope" if pct is None else
                                                    "%d of %d compliant (%.2f%%), target %.2f%%" % (len(good), n, pct, target))),
-        **_common(assertion, "attestation", compliant, ctx), "reason": cap("; ".join(reasons)) or None, "evidenceSummary": cap(summary),
+        **_common(assertion, "attestation", not carrier, ctx), "reason": cap("; ".join(reasons)) or None, "evidenceSummary": cap(summary),
         "populationCount": n, "compliantCount": len(good), "exceptionCount": len(bad),
         "undeterminedCount": sum(1 for _, v in bad if v.undetermined), "compliantPct": pct, "targetPct": target,
         "populationChecksum": checksum(assertion.item_id(i) for i, _ in judged), "sampleSize": len(sample),

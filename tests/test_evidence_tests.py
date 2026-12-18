@@ -58,13 +58,13 @@ def test_every_test_passes_on_clean_data_and_scores_only_its_own_assertion():
         assert len(results) <= 51
 
 
-def test_a_failing_assertion_fails_its_attestation_and_names_each_exception():
+def test_a_failing_assertion_fails_through_its_exceptions_and_not_its_attestation():
     e = ev([F(1, slaBreached=True, slaDate=iso(-2)), F(2, slaBreached=True, slaDate=iso(-1)), F(3)], [H("a", 1)])
     results = scored(BY_ID["open-within-sla"], e.records)
     failing = {r["id"] for r, ok in results if not ok}
-    assert failing == {"vipr-ev-open-within-sla-attestation", "vipr-ev-open-within-sla-exception-001", "vipr-ev-open-within-sla-exception-002"}
+    assert failing == {"vipr-ev-open-within-sla-exception-001", "vipr-ev-open-within-sla-exception-002"}
     assert all(ok for _, ok in scored(BY_ID["findings-ticketed"], e.records))
-    assert [r["displayName"] for r, ok in results if not ok][1].startswith("SILK-0000001 - High")
+    assert [r["displayName"] for r, ok in results if not ok][0].startswith("SILK-0000001 - High")
 
 
 def test_a_stopped_sync_fails_only_the_reconciliation_test_and_leaves_the_others_empty():

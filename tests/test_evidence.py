@@ -83,7 +83,7 @@ def test_prioritized_judges_owner_and_sla_for_open_findings_in_scope_only():
           F(5, "high", ignored=True, hasOwner=False), F(6, "high", open=False, hasOwner=False)]
     e = ev(fs)
     a = att(e, "findings-prioritized")
-    assert (a["populationCount"], a["compliantCount"], a["exceptionCount"], a["compliant"]) == (3, 1, 2, False)
+    assert (a["populationCount"], a["compliantCount"], a["exceptionCount"], a["compliant"]) == (3, 1, 2, True)
     assert "33.33% compliant, target 100.00% (1 of 3)" in a["reason"]
     assert reasons(e, "findings-prioritized") == {"SILK-0000002": "no owner", "SILK-0000003": "no SLA date"}
 
@@ -182,14 +182,15 @@ def test_scan_activity_lists_undated_hosts_first_then_the_oldest():
 ])
 def test_scan_activity_gates_on_the_newest_observation_and_the_cadence(hosts, history, fragment):
     a = att(ev([F(1)], hosts, history=history), "scan-activity")
-    assert a["compliant"] is False and fragment in a["reason"]
-    assert att(ev([F(1)], [H("a", 1)], history={"cadenceKnown": True, "longestGapDays": 1}), "scan-activity")["compliant"] is True
+    assert fragment in a["reason"]
+    ok = att(ev([F(1)], [H("a", 1)], history={"cadenceKnown": True, "longestGapDays": 1}), "scan-activity")
+    assert ok["compliant"] is True and "reason" not in ok
 
 
 def test_a_target_below_100_tolerates_deviations_without_listing_them():
     fs = [F(i) for i in range(1, 10)] + [F(10, slaBreached=True, slaDate=iso(-1))]
     strict = ev(fs)
-    assert att(strict, "open-within-sla")["compliant"] is False and len(rows(strict, "open-within-sla", "exception")) == 1
+    assert "reason" in att(strict, "open-within-sla") and len(rows(strict, "open-within-sla", "exception")) == 1
     loose = ev(fs, targets={"open-within-sla": 90.0})
     a = att(loose, "open-within-sla")
     assert (a["compliant"], a["exceptionCount"], a["exceptionsListed"], a["targetPct"]) == (True, 1, 0, 90.0) and "reason" not in a
@@ -389,11 +390,11 @@ def test_invariants_hold_on_random_incomplete_data(seed, policy):
         samples, listed = rows(e, a.id, "sample"), rows(e, a.id, "exception")
         assert at["sampleSize"] == len(samples) <= min(pol.sample_size, at["populationCount"])
         assert at["exceptionsListed"] == len(listed) <= min(pol.exception_cap, at["exceptionCount"])
-        assert (not listed) or at["compliant"] is False
+        assert at["compliant"] is (bool(listed) or "reason" not in at)
         if pol.sample_basis == "compliant":
             assert all(r["compliant"] for r in samples)
         assert all(r["compliant"] is False for r in listed) and len({r["itemId"] for r in samples + listed}) == len(samples + listed)
-        if at["compliant"] and at["populationCount"]:
+        if "reason" not in at and at["populationCount"]:
             assert at["compliantPct"] >= at["targetPct"] - 0.01
         assert set(at) <= set(evidence_schema.facts())
 
@@ -402,7 +403,18 @@ def test_the_attestation_name_reads_as_a_verdict_not_a_resource():
     bad = ev([F(i, hasOwner=False) for i in range(1, 5)] + [F(5)])
     assert att(bad, "findings-prioritized")["displayName"].startswith("ATTESTATION - ")
     assert att(bad, "findings-prioritized")["displayName"].endswith("1 of 5 compliant (20.00%), target 100.00%")
-    assert att(ev([]), "remediation-within-sla")["displayName"].endswith("no items in scope")
+    assert att(bad, "findings-prioritized")["compliant"] is True
+    empty = att(ev([]), "remediation-within-sla")
+    assert empty["compliant"] is False and empty["displayName"].endswith(A.BY_ID["remediation-within-sla"].empty_reason)
+
+
+def test_the_attestation_is_a_finding_only_when_no_item_carries_the_failure():
+    carried = ev([F(1, slaBreached=True, slaDate=iso(-1)), F(2)])
+    assert att(carried, "open-within-sla")["compliant"] is True and len(rows(carried, "open-within-sla", "exception")) == 1
+    stale = ev([F(1)], [H("a", 1)], stamp=dict(STAMP, sourceFresh=False, sourceAgeDays=9))
+    assert att(stale, "data-reconciled")["compliant"] is False and not rows(stale, "data-reconciled", "exception")
+    capped = ev([F(1, slaBreached=True, slaDate=iso(-1))], exception_cap=0)
+    assert att(capped, "open-within-sla")["compliant"] is False
 
 
 def test_the_report_counts_the_source_findings_by_severity_so_an_empty_population_can_be_explained():
