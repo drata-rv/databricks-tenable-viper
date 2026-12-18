@@ -429,7 +429,7 @@ def test_the_report_counts_the_source_findings_by_severity_so_an_empty_populatio
     assert prof["rows"]["high"]["closed"] == 2 and prof["rows"]["high"]["closed_in_window"] == 1
     assert prof["rows"]["medium"]["open_unknown"] == 1
     text = render_report(ev(findings).results, Policy(seed="s"), STAMP, prof)
-    assert "| critical | 1 | 1 | 1 | 1 | 1 | 0 |" in text
+    assert "| critical | 1 | 1 | 1 | 1 | 1 | 1 |" in text
     assert "## Source findings" in text and "| critical | 2 | 1 | 0 | 0 | 1 | 0 |" in text and "| high | 2 | 0 | 2 | 1 | 0 | 0 |" in text
 
 
