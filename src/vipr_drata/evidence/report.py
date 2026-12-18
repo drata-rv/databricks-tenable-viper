@@ -54,6 +54,9 @@ def render_report(results, policy, stamp, profile=None):
     failing = [r for r in results if not r.get("ok")]
     if failing:
         lines += ["", "## Failing", ""] + ["- %s: %s" % (r["assertion"], r.get("reason") or "evaluation error " + str(r.get("error"))) for r in failing]
+    why = [r for r in results if r.get("reasonCounts")]
+    if why:
+        lines += ["", "## Why items fail", ""] + ["- %s: %s" % (r["assertion"], "; ".join("%s (%d)" % (k, n) for k, n in r["reasonCounts"])) for r in why]
     lines += ["", "## Method", "",
               "Each assertion judges every item in its population, so the verdict covers all the data. Drata receives one attestation "
               "record (population, compliant count, share, target, checksum), a seeded sample of occurrences, and, only when the "

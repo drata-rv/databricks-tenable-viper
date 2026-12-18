@@ -1,4 +1,5 @@
-from collections import namedtuple
+import re
+from collections import Counter, namedtuple
 
 from .. import log
 from ..batching import SEVERITIES, severity_of, size_of
@@ -108,6 +109,7 @@ def build_assertion(assertion, ctx):
     records += [_item_record(assertion, "exception", k, i, v, ctx) for k, (i, v) in enumerate(listed, 1)]
     result = {"assertion": assertion.id, "population": n, "compliant": len(good), "exceptions": len(bad), "undetermined": attestation["undeterminedCount"],
               "pct": pct, "target": target, "ok": compliant, "reason": attestation["reason"], "sample": len(sample), "listed": len(listed),
+              "reasonCounts": Counter(re.sub(r"\d+", "N", v.reason or "undetermined") for _, v in bad).most_common(5),
               "exceptionList": [{"assertionId": assertion.id, "itemId": assertion.label(i), "reason": v.reason}
                                 for i, v in sorted(bad, key=lambda iv: assertion.worst(iv[0], ctx))[:MAX_LISTED_EXCEPTIONS]]}
     return records, result

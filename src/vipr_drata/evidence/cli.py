@@ -205,7 +205,8 @@ def evidence_main(argv, bad_pairs=()):
     for r in evidence.results:
         log.info("evidence", "assertion", id=r["assertion"], population=r.get("population"), compliant=r.get("compliant"),
                  exceptions=r.get("exceptions"), share=r.get("pct"), target=r.get("target"), ok=r.get("ok"),
-                 sample=r.get("sample"), listed=r.get("listed"))
+                 sample=r.get("sample"), listed=r.get("listed"),
+                 reasons="|".join("%s:%d" % (k, n) for k, n in r.get("reasonCounts", [])) or None)
     log.info("evidence", "records.built", records=len(records), total_kb=round(sum(size_of(r) for r in records) / 1000, 1),
              failing=sum(1 for r in evidence.results if not r.get("ok")), errors=len(evidence.errors))
     _dump(os.path.join(args.output_dir, "evidence_records.json"), records, indent=None)

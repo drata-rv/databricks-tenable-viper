@@ -429,3 +429,11 @@ def test_the_report_counts_the_source_findings_by_severity_so_an_empty_populatio
     assert prof["rows"]["medium"]["open_unknown"] == 1
     text = render_report(ev(findings).results, Policy(seed="s"), STAMP, prof)
     assert "## Source findings" in text and "| critical | 2 | 1 | 0 | 0 | 1 | 0 |" in text and "| high | 2 | 0 | 2 | 1 | 0 | 0 |" in text
+
+
+def test_each_result_counts_why_its_items_fail_with_the_numbers_masked():
+    e = ev([F(1, hasOwner=False), F(2, hasOwner=False, slaDate=None), F(3, slaBreached=True, slaDate=iso(-4)),
+            F(4, slaBreached=True, slaDate=iso(-9))])
+    by = {r["assertion"]: dict(r["reasonCounts"]) for r in e.results}
+    assert by["findings-prioritized"] == {"no owner": 1, "no owner and no SLA date": 1}
+    assert by["open-within-sla"] == {"N days past SLA": 2}
