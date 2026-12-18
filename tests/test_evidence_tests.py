@@ -6,7 +6,7 @@ import create_drafts as cd
 import pytest
 import render
 import rules
-from test_create_drafts import Fake
+from test_create_drafts import Fake, Reply
 from test_evidence import F, H, NOW, ev, iso
 
 from vipr_drata.evidence import assertions as A
@@ -88,8 +88,11 @@ def drafts(tmp_path, monkeypatch, *extra, fake=None):
     monkeypatch.setenv("DRATA_DEPLOY_API_KEY", "deploy-key")
     monkeypatch.setenv("DRATA_CONNECTION_ID", "32")
     monkeypatch.setenv("DRATA_RESOURCE_ID", "5")
+    monkeypatch.setenv("EVIDENCE_CONNECTION_ID", "41")
+    monkeypatch.setenv("EVIDENCE_RESOURCE_ID", "7")
     monkeypatch.setattr(cd, "STATE", tmp_path / "output" / "custom-test-drafts.json")
-    fake = fake or Fake()
+    fake = fake or Fake({("GET", "/custom-connections/%d?expand[]=customResources" % i):
+                         [Reply(200, {"id": i, "clientAlias": "Vipr_Evidence", "customResources": [{"id": 7, "name": "Evidence"}]})] for i in (41, 55)})
     return cd.main(["--catalog", "evidence_catalog.json", *extra], session=fake), fake
 
 
@@ -97,10 +100,24 @@ def test_the_drafts_tool_creates_the_evidence_catalog_with_its_own_state_file(tm
     rc, fake = drafts(tmp_path, monkeypatch)
     assert rc == 0 and fake.created == len(CATALOG) == 9
     first = [c for c in fake.writes("/monitoring-tests") if not c[1].endswith("recipe")]
-    assert {c[2]["name"] for c in first} == {t["name"] for t in CATALOG} and all(c[2]["connectionIds"] == [32] for c in first)
+    assert {c[2]["name"] for c in first} == {t["name"] for t in CATALOG} and all(c[2]["connectionIds"] == [41] for c in first)
     state = tmp_path / "output" / "custom-test-drafts-evidence_catalog.json"
     assert state.exists() and not (tmp_path / "output" / "custom-test-drafts.json").exists()
     assert set(json.loads(state.read_text())["tests"]) == {t["id"] for t in CATALOG}
+
+
+def test_the_evidence_drafts_never_default_to_the_vipr_connection(tmp_path, monkeypatch):
+    rc, fake = drafts(tmp_path, monkeypatch)
+    monkeypatch.delenv("EVIDENCE_CONNECTION_ID")
+    fake = Fake()
+    assert cd.main(["--catalog", "evidence_catalog.json"], session=fake) == 2 and fake.created == 0
+
+
+def test_the_evidence_drafts_refuse_the_vipr_connection_even_when_passed(tmp_path, monkeypatch):
+    rc, fake = drafts(tmp_path, monkeypatch, "--connection-id", "32")
+    assert rc == 2 and fake.created == 0
+    rc, fake = drafts(tmp_path, monkeypatch, "--connection-id", "55")
+    assert rc == 0 and all(c[2]["connectionIds"] == [55] for c in fake.writes("/monitoring-tests") if not c[1].endswith("recipe"))
 
 
 def test_the_drafts_tool_validates_every_evidence_recipe_before_creating_any(tmp_path, monkeypatch):

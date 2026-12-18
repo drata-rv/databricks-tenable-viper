@@ -207,8 +207,8 @@ def build_parser():
     env = lambda k: os.getenv(k) or None  # noqa: E731
     p = argparse.ArgumentParser(prog="create_drafts", description=__doc__)
     p.add_argument("--workspace-id", default=env("DRATA_WORKSPACE_ID"), help="default: the only workspace the key can see")
-    p.add_argument("--connection-id", default=env("DRATA_CONNECTION_ID"))
-    p.add_argument("--resource-id", default=env("DRATA_RESOURCE_ID"), help="default: the connection's only resource")
+    p.add_argument("--connection-id", help="default: DRATA_CONNECTION_ID, or EVIDENCE_CONNECTION_ID for the evidence catalog")
+    p.add_argument("--resource-id", help="default: DRATA_RESOURCE_ID, or EVIDENCE_RESOURCE_ID for the evidence catalog; else the connection's only resource")
     p.add_argument("--only", help="comma-separated catalog ids")
     p.add_argument("--dry-run", action="store_true", help="validate every recipe, create nothing")
     p.add_argument("--update", action="store_true", help="replace the logic of drafts this tool already created")
@@ -230,9 +230,15 @@ def main(argv=None, session=None):
     if not args.state:
         args.state = str(STATE if args.catalog == "catalog.json" else STATE.with_name("custom-test-drafts-%s.json" % pathlib.Path(args.catalog).stem))
     log.start(path=str(STATE.parent / "_drafts.log"))
+    evidence = pathlib.Path(args.catalog).name.startswith("evidence")
+    prefix = "EVIDENCE" if evidence else "DRATA"
+    args.connection_id = args.connection_id or os.getenv(prefix + "_CONNECTION_ID") or None
+    args.resource_id = args.resource_id or os.getenv(prefix + "_RESOURCE_ID") or None
     try:
         if not args.connection_id:
-            raise ConfigError("connection id required (--connection-id or DRATA_CONNECTION_ID)")
+            raise ConfigError("connection id required (--connection-id or %s_CONNECTION_ID)" % prefix)
+        if evidence and str(args.connection_id) == os.getenv("DRATA_CONNECTION_ID"):
+            raise ConfigError("the evidence tests must go to the evidence connection, not DRATA_CONNECTION_ID")
         key = os.getenv("DRATA_DEPLOY_API_KEY") or drata_api_key(args.prod)
         api = Api(os.getenv("DRATA_API_BASE") or "https://public-api.drata.com", key, session)
         return deploy(api, load_catalog(args.only, args.catalog), args)
