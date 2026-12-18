@@ -1,7 +1,43 @@
-from .assertions import BY_ID
+from collections import Counter
+from datetime import timedelta
+
+from ..batching import SEVERITIES, severity_of
+from ..transform import _parse_ts
+from .assertions import BY_ID, closed_since
 
 
-def render_report(results, policy, stamp):
+def source_profile(findings, now, window_days):
+    cutoff = now - timedelta(days=window_days)
+    rows, newest = {}, None
+    for f in findings:
+        c = rows.setdefault(severity_of(f), Counter())
+        c["total"] += 1
+        if f.get("ignored") is True:
+            c["ignored"] += 1
+        elif f.get("open") is True:
+            c["open"] += 1
+        elif f.get("open") is False:
+            c["closed"] += 1
+            c["closed_in_window"] += 1 if closed_since(f, cutoff) else 0
+        else:
+            c["open_unknown"] += 1
+        closed = _parse_ts(f.get("closedAt"))
+        newest = closed if closed is not None and (newest is None or closed > newest) else newest
+    return {"rows": rows, "newest_closed": newest.date().isoformat() if newest else None}
+
+
+def render_source(profile, window_days):
+    head = ["", "## Source findings", "", "Counts of the rows the assertions read, by Vipr severity. Closed in window means closed in the "
+            "last %d days. Newest closure: %s." % (window_days, profile["newest_closed"] or "none"), "",
+            "| Severity | Total | Open | Closed | Closed in window | Ignored | Open flag unknown |", "|---|---|---|---|---|---|---|"]
+    order = [s for s in SEVERITIES if s in profile["rows"]]
+    for sev in order:
+        c = profile["rows"][sev]
+        head.append("| %s | %d | %d | %d | %d | %d | %d |" % (sev, c["total"], c["open"], c["closed"], c["closed_in_window"], c["ignored"], c["open_unknown"]))
+    return head
+
+
+def render_report(results, policy, stamp, profile=None):
     lines = ["# Vipr evidence run", "",
              "Generated %s. Sample seed %s, sample size %d, exception cap %d, window %d days, scope severities %s." % (
                  stamp.get("generatedAt"), policy.seed, policy.sample_size, policy.exception_cap, policy.window_days,
@@ -13,6 +49,8 @@ def render_report(results, policy, stamp):
         lines.append("| %s | %s | %s | %s | %s | %s | %s | %s | %s |" % (
             a.id, ", ".join(c[0] for c in a.controls), r.get("population", 0), r.get("compliant", 0), share,
             "%.2f%%" % r["target"] if "target" in r else "n/a", "pass" if r.get("ok") else "FAIL", r.get("sample", 0), r.get("listed", 0)))
+    if profile is not None:
+        lines += render_source(profile, policy.window_days)
     failing = [r for r in results if not r.get("ok")]
     if failing:
         lines += ["", "## Failing", ""] + ["- %s: %s" % (r["assertion"], r.get("reason") or "evaluation error " + str(r.get("error"))) for r in failing]

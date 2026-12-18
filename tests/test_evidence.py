@@ -396,3 +396,24 @@ def test_invariants_hold_on_random_incomplete_data(seed, policy):
         if at["compliant"] and at["populationCount"]:
             assert at["compliantPct"] >= at["targetPct"] - 0.01
         assert set(at) <= set(evidence_schema.facts())
+
+
+def test_the_attestation_name_reads_as_a_verdict_not_a_resource():
+    bad = ev([F(i, hasOwner=False) for i in range(1, 5)] + [F(5)])
+    assert att(bad, "findings-prioritized")["displayName"].startswith("ATTESTATION - ")
+    assert att(bad, "findings-prioritized")["displayName"].endswith("1 of 5 compliant (20.00%), target 100.00%")
+    assert att(ev([]), "remediation-within-sla")["displayName"].endswith("no items in scope")
+
+
+def test_the_report_counts_the_source_findings_by_severity_so_an_empty_population_can_be_explained():
+    from vipr_drata.evidence.report import render_report, source_profile
+    closed = dict(open=False, firstSeen=iso(-30))
+    findings = [F(1, "critical"), F(2, "critical", ignored=True), F(3, "high", closedAt=iso(-10), **closed),
+                F(4, "high", closedAt=iso(-400), **closed), F(5, "medium", open=None)]
+    prof = source_profile(findings, NOW, 90)
+    assert prof["newest_closed"] == iso(-10)[:10]
+    assert dict(prof["rows"]["critical"]) == {"total": 2, "open": 1, "ignored": 1}
+    assert prof["rows"]["high"]["closed"] == 2 and prof["rows"]["high"]["closed_in_window"] == 1
+    assert prof["rows"]["medium"]["open_unknown"] == 1
+    text = render_report(ev(findings).results, Policy(seed="s"), STAMP, prof)
+    assert "## Source findings" in text and "| critical | 2 | 1 | 0 | 0 | 1 | 0 |" in text and "| high | 2 | 0 | 2 | 1 | 0 | 0 |" in text

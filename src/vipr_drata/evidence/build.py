@@ -92,7 +92,8 @@ def build_assertion(assertion, ctx):
     summary = ("%d %s in scope; %d compliant (%s%%); target %.2f%%; exceptions %d; sample %d, seed %s" %
                (n, assertion.noun, len(good), "n/a" if pct is None else "%.2f" % pct, target, len(bad), len(sample), policy.seed))
     attestation = {
-        "id": _id(assertion, "attestation"), "displayName": cap("%s - %s" % (assertion.title, "no items" if pct is None else "%.2f%% of %d" % (pct, n))),
+        "id": _id(assertion, "attestation"), "displayName": cap("ATTESTATION - %s: %s" % (assertion.title, "no items in scope" if pct is None else
+                                                   "%d of %d compliant (%.2f%%), target %.2f%%" % (len(good), n, pct, target))),
         **_common(assertion, "attestation", compliant, ctx), "reason": cap("; ".join(reasons)) or None, "evidenceSummary": cap(summary),
         "populationCount": n, "compliantCount": len(good), "exceptionCount": len(bad),
         "undeterminedCount": sum(1 for _, v in bad if v.undetermined), "compliantPct": pct, "targetPct": target,

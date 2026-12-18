@@ -16,7 +16,7 @@ from .assertions import ASSERTIONS
 from .build import build_evidence, max_records, vacant_records
 from .history import cadence, fetch_history, local_history
 from .policy import Policy, check_limits, parse_allow_empty, parse_resource_map, parse_severities, parse_targets
-from .report import render_report
+from .report import render_report, source_profile
 
 SCHEMA_FILE = "schemas/vipr_evidence.schema.json"
 SOURCE_LABELS = ("findings", "assets", "open_findings", "tenable_assets")
@@ -210,8 +210,11 @@ def evidence_main(argv, bad_pairs=()):
              failing=sum(1 for r in evidence.results if not r.get("ok")), errors=len(evidence.errors))
     _dump(os.path.join(args.output_dir, "evidence_records.json"), records, indent=None)
     _dump(os.path.join(args.output_dir, "evidence_exceptions.json"), [e for r in evidence.results for e in r["exceptionList"]], indent=None)
+    profile = source_profile(findings, now, policy.window_days)
+    log.info("evidence", "source.profile", newest_closed=profile["newest_closed"],
+             **{"%s_%s" % (sev, k): v for sev, c in profile["rows"].items() for k, v in c.items() if k != "open_unknown" or v})
     with open(os.path.join(args.output_dir, "evidence_report.md"), "w") as f:
-        f.write(render_report(evidence.results, policy, stamp))
+        f.write(render_report(evidence.results, policy, stamp, profile))
     if len(records) > policy.max_records:
         log.error("guard", "records.over_limit", records=len(records), limit=policy.max_records, pushed=False)
         return 2
