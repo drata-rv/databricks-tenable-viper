@@ -24,7 +24,7 @@ SOURCE_LABELS = ("findings", "assets", "open_findings", "tenable_assets")
 
 
 def build_parser():
-    p = argparse.ArgumentParser(prog="vipr-drata evidence", description="Push a small evidence set: attestation, sample, exceptions.")
+    p = argparse.ArgumentParser(prog="vipr-drata evidence", description="Push item evidence: a seeded sample and the failing items.")
     p.add_argument("--workspace", default=_env_str("DATABRICKS_WORKSPACE", "test"), help="Databricks source: test|prod")
     p.add_argument("--profile", default=_env_str("DATABRICKS_CONFIG_PROFILE", ""), help="Databricks CLI profile")
     p.add_argument("--warehouse-id", default=os.getenv("DATABRICKS_WAREHOUSE_ID"))
@@ -43,7 +43,7 @@ def build_parser():
     p.add_argument("--max-reject-ratio", type=float, default=_env_number("MAX_REJECT_RATIO", None, float))
     p.add_argument("--allow-test-source-with-prod", action="store_true")
     p.add_argument("--sample-size", type=int, default=_env_number("EVIDENCE_SAMPLE_SIZE", 25, int), help="sample rows per assertion")
-    p.add_argument("--exception-cap", type=int, default=_env_number("EVIDENCE_EXCEPTION_CAP", 1000, int), help="exception rows per failing assertion")
+    p.add_argument("--exception-cap", type=int, default=_env_number("EVIDENCE_EXCEPTION_CAP", 1000, int), help="exception rows per failing assertion, 1-5000")
     p.add_argument("--window-days", type=int, default=_env_number("EVIDENCE_WINDOW_DAYS", 90, int), help="closed findings count from this window")
     p.add_argument("--critical-days", type=int, default=_env_number("EVIDENCE_CRITICAL_DAYS", 30, int))
     p.add_argument("--history-days", type=int, default=_env_number("EVIDENCE_HISTORY_DAYS", 30, int), help="batch history read for scan cadence")
@@ -230,6 +230,7 @@ def evidence_main(argv, bad_pairs=()):
     log.info("evidence", "records.built", records=len(records), total_kb=round(sum(size_of(r) for r in records) / 1000, 1),
              failing=sum(1 for r in evidence.results if not r.get("ok")), errors=len(evidence.errors))
     _dump(os.path.join(args.output_dir, "evidence_records.json"), records, indent=None)
+    _dump(os.path.join(args.output_dir, "evidence_summary.json"), [r["summary"] for r in evidence.results if "summary" in r], indent=None)
     _dump(os.path.join(args.output_dir, "evidence_exceptions.json"), [e for r in evidence.results for e in r["exceptionList"]], indent=None)
     profile = source_profile(findings, now, policy.window_days)
     log.info("evidence", "source.profile", newest_closed=profile["newest_closed"],
@@ -246,20 +247,25 @@ def evidence_main(argv, bad_pairs=()):
     if total and len(rejected) / total > args.max_reject_ratio:
         log.error("guard", "reject_ratio.exceeded", ratio=len(rejected) / total, max_ratio=args.max_reject_ratio, pushed=False)
         return 2
-    return max([code] + [deliver(group, conn=args.connection_id, res=res, prod=args.drata_prod, workspace=args.workspace,
+    return max([code] + [deliver(send, conn=args.connection_id, res=res, prod=args.drata_prod, workspace=args.workspace,
                                  push_mode=push_mode, output_dir=args.output_dir, cancel_foreign=args.cancel_open_sessions,
-                                 local=args.local, schema_file=SCHEMA_FILE, fallback_records=group + vacant(group, policy))
-                         for res, group in routed(records, args)])
+                                 local=args.local, schema_file=SCHEMA_FILE, fallback_records=fallback)
+                         for res, send, fallback in payloads(records, policy, args)])
 
 
-def vacant(group, policy):
-    return vacant_records(group, policy) if group else []
+def payloads(records, policy, args):
+    out = []
+    for res, group in routed(records, args):
+        ids = {a for a, r in args.resource_map.items() if r == res} if args.resource_map else None
+        pad = vacant_records(group, policy, ids)
+        out.append((res, group or pad, group + pad))
+    return out
 
 
 def routed(records, args):
     if not args.resource_map:
         return [(args.resource_id, records)]
-    groups = {}
+    groups = {res: [] for res in args.resource_map.values()}
     for r in records:
         groups.setdefault(args.resource_map[r["assertionId"]], []).append(r)
     return sorted(groups.items())

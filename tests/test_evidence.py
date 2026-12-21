@@ -51,7 +51,7 @@ def on(hosts):
 
 
 def att(e, assertion_id):
-    return next(r for r in e.records if r["id"] == "vipr-ev-%s-attestation" % assertion_id)
+    return next(r["summary"] for r in e.results if r["assertion"] == assertion_id)
 
 
 def rows(e, assertion_id, kind):
@@ -88,7 +88,7 @@ def test_prioritized_judges_owner_and_sla_for_open_findings_in_scope_only():
           F(5, "high", ignored=True, hasOwner=False), F(6, "high", open=False, hasOwner=False)]
     e = ev(fs)
     a = att(e, "findings-prioritized")
-    assert (a["populationCount"], a["compliantCount"], a["exceptionCount"], a["compliant"]) == (3, 1, 2, True)
+    assert (a["populationCount"], a["compliantCount"], a["exceptionCount"], a["compliant"]) == (3, 1, 2, False)
     assert "33.33% compliant, target 100.00% (1 of 3)" in a["reason"]
     assert reasons(e, "findings-prioritized") == {"SILK-0000002": "no owner", "SILK-0000003": "no SLA date"}
 
@@ -164,7 +164,7 @@ def test_data_reconciled_gates_on_freshness_and_rejected_rows():
     a = att(e, "data-reconciled")
     assert (a["populationCount"], a["compliantCount"], a["openFindingsNotInDailyLoadCount"], a["findingsWithoutAssetCount"],
             a["dailyLoadOnlyFindingCount"], a["unknownSeverityCount"]) == (5, 4, 1, 1, 1, 1)
-    assert [r["itemId"] for r in rows(e, "data-reconciled", "exception")] == ["SILK-0000004"] and a["compliant"] is True
+    assert [r["itemId"] for r in rows(e, "data-reconciled", "exception")] == ["SILK-0000004"] and a["compliant"] is False
     sound = [F(1), F(2)]
     assert att(ev(sound), "data-reconciled")["compliant"] is True
     stale = att(ev(sound, stamp=dict(STAMP, sourceFresh=False, sourceAgeDays=9)), "data-reconciled")
@@ -245,8 +245,8 @@ def test_an_assertion_that_raises_becomes_a_failing_record_and_the_rest_still_bu
     with mock.patch.object(A.FindingsTicketed, "population", side_effect=KeyError("boom")):
         e = ev([F(1)], [H("a")])
     assert e.errors == ["findings-ticketed"]
-    broken = att(e, "findings-ticketed")
-    assert broken["compliant"] is False and broken["reason"] == "evaluation error: KeyError"
+    broken = rows(e, "findings-ticketed", "exception")
+    assert len(broken) == 1 and broken[0]["compliant"] is False and broken[0]["reason"] == "evaluation error: KeyError"
     assert att(e, "findings-prioritized")["compliant"] is True and len(e.results) == len(A.ASSERTIONS)
 
 
@@ -297,7 +297,7 @@ def test_policy_parsers_reject_what_cannot_work():
 def test_bound_is_the_same_for_every_data_volume():
     small, large = ev([F(1)], [H("a")]), ev([F(i, slaBreached=True, slaDate=iso(-1), missingTicket=True) for i in range(1, 5000)],
                                             [H("h%d" % i, 30) for i in range(2000)])
-    assert len(small.records) < len(large.records) <= max_records(Policy(exception_cap=25)) == 9 * 51
+    assert len(small.records) < len(large.records) <= max_records(Policy(exception_cap=25)) == 9 * 50
 
 
 def test_history_aggregates_batches_and_reports_the_longest_gap():
@@ -329,7 +329,7 @@ def test_vacant_slots_complete_the_fixed_layout_of_every_assertion():
     e = ev([F(1, slaBreached=True, slaDate=iso(-1)), F(2)], [H("a")])
     vacant = vacant_records(e.records, Policy(exception_cap=25))
     layout = [r["id"] for r in e.records] + [r["id"] for r in vacant]
-    assert len(layout) == len(set(layout)) == max_records(Policy(exception_cap=25)) == 9 * 51
+    assert len(layout) == len(set(layout)) == max_records(Policy(exception_cap=25)) == 9 * 50
     assert all(r["recordKind"] == "vacant" and r["compliant"] is True and r["displayName"] == "vacant slot" for r in vacant)
     assert set(vacant[0]) <= set(evidence_schema.facts()) and vacant[0]["generatedAt"] == STAMP["generatedAt"]
 
@@ -342,7 +342,7 @@ def test_overwriting_every_slot_removes_a_fixed_exception_from_the_resource():
         store.update({r["id"]: r for r in run.records + vacant_records(run.records, Policy(exception_cap=25))})
     live = [r for r in store.values() if r["recordKind"] != "vacant"]
     assert not [r for r in live if r["recordKind"] == "exception"]
-    assert att(fixed, "open-within-sla")["compliant"] is True and len(store) == 9 * 51
+    assert att(fixed, "open-within-sla")["compliant"] is True and len(store) == 9 * 50
     assert len([r for r in broken.records if r["recordKind"] == "exception" and r["assertionId"] == "open-within-sla"]) == 5
 
 
@@ -378,7 +378,7 @@ def _random_findings(rng, n):
 
 @pytest.mark.parametrize("seed", range(6))
 @pytest.mark.parametrize("policy", [{}, {"sample_basis": "all", "sample_size": 7, "exception_cap": 3},
-                                    {"targets": {"open-within-sla": 40.0, "findings-ticketed": 70.0}, "exception_cap": 0}])
+                                    {"targets": {"open-within-sla": 40.0, "findings-ticketed": 70.0}, "exception_cap": 1}])
 def test_invariants_hold_on_random_incomplete_data(seed, policy):
     import random
 
@@ -387,7 +387,7 @@ def test_invariants_hold_on_random_incomplete_data(seed, policy):
     e = ev(_random_findings(rng, rng.randint(0, 400)), hosts, **policy)
     pol = replace(Policy(seed="seed-1"), **policy)
     assert not e.errors and len(e.records) <= max_records(pol)
-    assert len(e.records) + len(vacant_records(e.records, pol)) == len(A.ASSERTIONS) * (1 + pol.sample_size + pol.exception_cap)
+    assert len(e.records) + len(vacant_records(e.records, pol)) == len(A.ASSERTIONS) * (pol.sample_size + pol.exception_cap)
     ids = [r["id"] for r in e.records]
     assert len(ids) == len(set(ids))
     for a in A.ASSERTIONS:
@@ -395,8 +395,11 @@ def test_invariants_hold_on_random_incomplete_data(seed, policy):
         assert at["populationCount"] == at["compliantCount"] + at["exceptionCount"] and at["undeterminedCount"] <= at["exceptionCount"]
         samples, listed = rows(e, a.id, "sample"), rows(e, a.id, "exception")
         assert at["sampleSize"] == len(samples) <= min(pol.sample_size, at["populationCount"])
-        assert at["exceptionsListed"] == len(listed) <= min(pol.exception_cap, at["exceptionCount"])
-        assert at["compliant"] is (bool(listed) or "reason" not in at)
+        assert at["exceptionsListed"] == len(listed) <= pol.exception_cap
+        assert len(listed) <= at["exceptionCount"] or not at["exceptionCount"]
+        assert at["compliant"] is ("reason" not in at)
+        assert not (at["populationCount"] and not at["compliant"]) or listed
+        assert not any(r["recordKind"] == "attestation" for r in e.records)
         if pol.sample_basis == "compliant":
             assert all(r["compliant"] for r in samples)
         assert all(r["compliant"] is False for r in listed) and len({r["itemId"] for r in samples + listed}) == len(samples + listed)
@@ -405,22 +408,27 @@ def test_invariants_hold_on_random_incomplete_data(seed, policy):
         assert set(at) <= set(evidence_schema.facts())
 
 
-def test_the_attestation_name_reads_as_a_verdict_not_a_resource():
+def test_only_item_rows_reach_drata_and_the_verdict_stays_in_the_run_summary():
     bad = ev([F(i, hasOwner=False) for i in range(1, 5)] + [F(5)])
-    assert att(bad, "findings-prioritized")["displayName"].startswith("ATTESTATION - ")
-    assert att(bad, "findings-prioritized")["displayName"].endswith("1 of 5 compliant (20.00%), target 100.00%")
-    assert att(bad, "findings-prioritized")["compliant"] is True
-    empty = att(ev([]), "remediation-within-sla")
-    assert empty["compliant"] is False and empty["displayName"].endswith(A.BY_ID["remediation-within-sla"].empty_reason)
+    assert {r["recordKind"] for r in bad.records} <= {"sample", "exception"}
+    assert not [r for r in bad.records if r["id"].endswith("attestation")]
+    summary = att(bad, "findings-prioritized")
+    assert (summary["populationCount"], summary["compliantCount"], summary["compliant"], summary["compliantPct"]) == (5, 1, False, 20.0)
+    assert len(rows(bad, "findings-prioritized", "exception")) == 4 and len(rows(bad, "findings-prioritized", "sample")) == 1
 
 
-def test_the_attestation_is_a_finding_only_when_no_item_carries_the_failure():
+def test_a_failure_no_single_item_carries_is_carried_by_the_sample_items_and_an_empty_scope_sends_no_rows():
     carried = ev([F(1, slaBreached=True, slaDate=iso(-1)), F(2)])
-    assert att(carried, "open-within-sla")["compliant"] is True and len(rows(carried, "open-within-sla", "exception")) == 1
-    stale = ev([F(1)], [H("a", 1)], stamp=dict(STAMP, sourceFresh=False, sourceAgeDays=9))
-    assert att(stale, "data-reconciled")["compliant"] is False and not rows(stale, "data-reconciled", "exception")
-    capped = ev([F(1, slaBreached=True, slaDate=iso(-1))], exception_cap=0)
-    assert att(capped, "open-within-sla")["compliant"] is False
+    assert len(rows(carried, "open-within-sla", "exception")) == 1
+    stale = ev([F(1), F(2)], [H("a", 1)], stamp=dict(STAMP, sourceFresh=False, sourceAgeDays=9))
+    gate = rows(stale, "data-reconciled", "exception")
+    assert len(gate) == 2 and all(r["compliant"] is False and "stale or undated (age 9 days)" in r["reason"] for r in gate)
+    assert not rows(stale, "data-reconciled", "sample") and att(stale, "data-reconciled")["compliant"] is False
+    empty = ev([])
+    assert not [r for r in empty.records if r["assertionId"] == "remediation-within-sla"]
+    assert att(empty, "remediation-within-sla")["compliant"] is False
+    capped = ev([F(1, slaBreached=True, slaDate=iso(-1)), F(2, slaBreached=True, slaDate=iso(-2))], exception_cap=1)
+    assert len(rows(capped, "open-within-sla", "exception")) == 1 and att(capped, "open-within-sla")["exceptionCount"] == 2
 
 
 def test_the_report_counts_the_source_findings_by_severity_so_an_empty_population_can_be_explained():
@@ -466,7 +474,7 @@ def test_closed_table_rows_become_closed_findings_once_and_feed_remediation():
                                                                                        ("SILK-3", None, "low")]
     assert got[0]["closedAt"] == iso(-10)
     a = att(ev(got), "remediation-within-sla")
-    assert (a["populationCount"], a["compliantCount"], a["exceptionCount"], a["compliant"]) == (2, 1, 1, True)
+    assert (a["populationCount"], a["compliantCount"], a["exceptionCount"], a["compliant"]) == (2, 1, 1, False)
     assert closed_table({"VIPR_FINDINGS_TABLE": "c.s.t_vipr_all_findings"}) == "c.s.t_vipr_closed_last_24hr_findings"
     assert closed_table({"VIPR_FINDINGS_TABLE": "c.s.t_vipr_all_findings", "EVIDENCE_CLOSED_TABLE": "x.y.z"}) == "x.y.z"
     assert closed_table({}) == "" and "date_sub(current_date(), 90)" in closed_sql("c.s.t", 90)
@@ -482,7 +490,7 @@ def test_every_failing_item_in_scope_is_named_under_the_default_cap_and_a_passin
     named = rows(e, "open-within-sla", "exception")
     assert len(named) == 300 and len({r["itemId"] for r in named}) == 300 and att(e, "open-within-sla")["exceptionsListed"] == 300
     good = build_evidence([F(i, "high") for i in range(1, 301)], [], now=NOW, policy=P(seed="s"), stamp=STAMP)
-    assert len([r for r in good.records if r["assertionId"] == "open-within-sla"]) == 1 + 25
+    assert len([r for r in good.records if r["assertionId"] == "open-within-sla"]) == 25
 
 
 def test_ignores_deviations_and_hosts_follow_the_severity_scope():

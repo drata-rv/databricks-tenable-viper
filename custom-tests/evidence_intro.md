@@ -4,15 +4,14 @@ Paste-ready tests for the evidence connection, built in the Drata UI. The eviden
 
 ## What the records are
 
-Each test is one control action. A run judges every item of the action's population in Databricks, so the verdict covers all the data, and sends Drata at most three kinds of record for it:
+Each test is one control action. A run judges every item of the action's population in Databricks, so the verdict covers all the data, and sends Drata item rows only, of two kinds:
 
 | Record | `recordKind` | Count | Content |
 |---|---|---|---|
-| Attestation | `attestation` | 1 | population, compliant count and share, target, checksum, source dates; `compliant` is false only when no exception row can carry the failure (empty population, stale source, scan gap) |
 | Sample | `sample` | up to `EVIDENCE_SAMPLE_SIZE` (25) | seeded random occurrences of the action, each with its dates, owner and ticket |
 | Exception | `exception` | up to `EVIDENCE_EXCEPTION_CAP` (1000), only when the verdict fails | every item in scope that misses the control, worst first, one row each |
 
-A test evaluates its own assertion's records only, so its evidence file holds about 26 rows while the test passes, and one named row per failing item, up to the exception cap, while it fails: it grows with the defects, not with the inventory. The attestation row carries the population counts Drata's evidence does not show on its own.
+A test evaluates its own assertion's records only, so its evidence file holds about 26 rows while the test passes, and one named row per failing item, up to the exception cap, while it fails: it grows with the defects, not with the inventory. Population, compliant count, share, target and checksum are not sent to Drata: they are in `evidence_report.md` and `evidence_summary.json` of each run. When a failure belongs to no single item (stale source, scan gap), the sample items carry it as exception rows whose `reason` states the cause; an assertion with nothing in scope that should have items sends no rows.
 
 A fourth kind, `vacant`, is a placeholder with `recordKind = vacant` that every test's filter skips. It exists only in `upsert` mode, which never deletes: each run overwrites every unused sample and exception slot with a placeholder, so a fixed exception does not linger as a failing row. `--push-mode session` (the default) replaces the whole resource and needs none.
 
@@ -31,7 +30,7 @@ Create a Custom connection from `schemas/vipr_evidence.schema.json` (display nam
 
 ## Reading a result
 
-Drata has no percentage threshold, so the target lives in the attestation: `EVIDENCE_TARGETS` sets it per assertion (default 100). When the attestation misses its target, the exception rows fail and each names one finding or host; the attestation itself passes, its `reason` states the miss, so the findings list holds only items someone can fix. When it meets the target, the exceptions are counted on the attestation (`exceptionCount`) and not listed. The sample rows are drawn from compliant occurrences by default (`EVIDENCE_SAMPLE_BASIS=compliant`); `all` draws from the whole population and a deviation in the sample then fails the test.
+Drata has no percentage threshold, so the target is applied before the push: `EVIDENCE_TARGETS` sets it per assertion (default 100). When the share misses its target, the exception rows fail and each names one finding or host, so the findings list holds only items someone can fix. When it meets the target, the exceptions are counted in `evidence_summary.json` and not sent. The sample rows are drawn from compliant occurrences by default (`EVIDENCE_SAMPLE_BASIS=compliant`); `all` draws from the whole population and a deviation in the sample then fails the test.
 
 Each record carries `generatedAt`, and every filter except the freshness test's skips records older than 2 days.
 

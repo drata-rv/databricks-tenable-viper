@@ -18,7 +18,7 @@ PROPS = json.loads(evidence_schema.PATH.read_text())["properties"]
 BY_ID = {t["id"]: t for t in CATALOG}
 CLEAN = ev([F(1, "critical", hasOwner=True), F(2, "high", ignored=False), F(3, "high", ignored=True, ignoredBy="Rule", ignoredType="automation_rule"),
             F(4, "high", open=False, closedAt=iso(-3), closedAfterSla=False, slaDate=iso(-1), firstSeen=iso(-20)),
-            F(5, "medium", severityChanged=True)],
+            F(5, "high", severityChanged=True)],
            [H("host-1", 1), H("host-2", 2)], history={"cadenceKnown": True, "historyBatchDays": 9, "scanDaysCovered": 9, "longestGapDays": 1})
 
 
@@ -55,10 +55,10 @@ def test_every_test_passes_on_clean_data_and_scores_only_its_own_assertion():
         results = scored(t, CLEAN.records)
         assert results and all(ok for _, ok in results), t["id"]
         assert {r["assertionId"] for r, _ in results} == {t["id"]}
-        assert len(results) <= 51
+        assert len(results) <= 50
 
 
-def test_a_failing_assertion_fails_through_its_exceptions_and_not_its_attestation():
+def test_a_failing_assertion_fails_through_its_exception_rows():
     e = ev([F(1, slaBreached=True, slaDate=iso(-2)), F(2, slaBreached=True, slaDate=iso(-1)), F(3)], [H("a", 1)])
     results = scored(BY_ID["open-within-sla"], e.records)
     failing = {r["id"] for r, ok in results if not ok}
@@ -81,7 +81,7 @@ def test_evidence_file_size_does_not_grow_with_the_data():
     big = ev([F(i, "critical", slaBreached=True, slaDate=iso(-3), missingTicket=True, hasOwner=False) for i in range(1, 4000)],
              [H("h%d" % i, 30) for i in range(1500)])
     for t in CATALOG:
-        assert len(scored(t, big.records)) <= 51, t["id"]
+        assert len(scored(t, big.records)) <= 50, t["id"]
 
 
 def drafts(tmp_path, monkeypatch, *extra, fake=None):
@@ -141,5 +141,5 @@ def test_every_test_skips_vacant_placeholders_and_keeps_the_evidence_inside_its_
     full = CLEAN.records + vacant_records(CLEAN.records, Policy())
     for t in CATALOG:
         got = scored(t, full)
-        assert got and all(r["recordKind"] != "vacant" for r, _ in got) and len(got) <= 51, t["id"]
+        assert got and all(r["recordKind"] != "vacant" for r, _ in got) and len(got) <= 50, t["id"]
         assert any(c["fact"] == "recordKind" and c["operator"] == "notEqual" for c in t["filter"]["evaluator"]["all"])

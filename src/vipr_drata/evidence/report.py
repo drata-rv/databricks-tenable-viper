@@ -67,9 +67,9 @@ def render_report(results, policy, stamp, profile=None):
     if why:
         lines += ["", "## Why items fail", ""] + ["- %s: %s" % (r["assertion"], "; ".join("%s (%d)" % (k, n) for k, n in r["reasonCounts"])) for r in why]
     lines += ["", "## Method", "",
-              "Each assertion judges every item in its population, so the verdict covers all the data. Drata receives one attestation "
-              "record (population, compliant count, share, target, checksum), a seeded sample of occurrences, and, only when the "
-              "assertion fails, the worst exceptions.", "",
+              "Each assertion judges every item in its population, so the verdict covers all the data. Drata receives item rows "
+              "only: a seeded sample of compliant items and, when the assertion fails, one row per failing item up to the exception "
+              "cap. Population, compliant count, share, target and checksum are in this report and in evidence_summary.json.", "",
               "Re-performance: the population checksum is the sum, modulo 2^64, of the first 16 hex digits of sha256(item id). The "
               "sample is stratified by severity and ordered by sha256(seed|assertion id|item id), smallest first.", ""]
     return "\n".join(lines)

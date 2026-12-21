@@ -114,7 +114,7 @@ class ScanActivity(Assertion):
     controls = (("DCF-18", "Vulnerability Scans"), ("DCF-455", "Quarterly Internal Vulnerability Scans"))
     kind, noun, by_severity = "host", "hosts", False
     empty_reason = "no host holds an open finding in scope, so scanning cannot be evidenced"
-    note = 'Needs the daily load: the host last-seen date is the newest observation of its open findings. When the daily table keeps earlier batches, the attestation also reports the scan days covered and the longest gap between them.'
+    note = 'Needs the daily load: the host last-seen date is the newest observation of its open findings. When the daily table keeps earlier batches, the run summary also reports the scan days covered and the longest gap between them.'
 
     def population(self, ctx):
         names = {f.get("assetName") for f in ctx.live if ctx.scoped(f) and f.get("assetName")}
@@ -289,7 +289,7 @@ class CriticalPatched(Assertion):
     controls = (("DCF-297", "Critical Patches Installed"), ("DCF-24", "SLA for Security Bugs"))
     allow_empty = True
     empty_reason = "no critical finding is open or was closed in the window"
-    note = 'An empty population passes: no critical finding exists to remediate. The attestation then reports zero criticals in scope.'
+    note = 'An empty population passes: no critical finding exists to remediate. The test then has no rows and the run summary reports zero criticals in scope.'
 
     def population(self, ctx):
         cutoff = ctx.now - timedelta(days=ctx.policy.window_days)
@@ -420,10 +420,10 @@ class DataReconciled(Assertion):
     id = "data-reconciled"
     title = "Source data is fresh and reconciles across tables"
     description = ("The source tables are within the allowed age, no source row was rejected, and every open finding has a Vipr "
-                   "severity. The attestation counts how the daily load, the bulk table and the host list reconcile.")
+                   "severity. The run summary counts how the daily load, the bulk table and the host list reconcile.")
     controls = (("DCF-18", "Vulnerability Scans"), ("DCF-456", "Vulnerabilities Identified and Resolved"))
     empty_reason = "no open finding was read from the source tables"
-    note = 'Only this test checks freshness and the sync: it also fails when its record is older than 2 days. The others skip records older than 2 days, so a stopped sync leaves them with no results. Reconciliation gaps between tables are counted on the attestation and are not listed as findings.'
+    note = 'Only this test checks freshness and the sync: it also fails when its record is older than 2 days. The others skip records older than 2 days, so a stopped sync leaves them with no results. Reconciliation gaps between tables are counted in the run summary and are not listed as findings.'
 
     def population(self, ctx):
         return ctx.live

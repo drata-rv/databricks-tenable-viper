@@ -39,11 +39,18 @@ def pushed(monkeypatch, tmp_path, *extra, stored=SHIPPED):
         return local(tmp_path, "--push", *extra), client
 
 
+def scan_summary(tmp_path):
+    return next(x for x in json.load(open(tmp_path / "o" / "evidence_summary.json")) if x["assertionId"] == "scan-activity")
+
+
 def test_local_run_writes_the_records_the_exceptions_and_the_report(tmp_path):
     assert local(tmp_path) == 0
     assert all((tmp_path / "o" / f).exists() for f in FILES)
     recs = records(tmp_path)
-    assert {r["assertionId"] for r in recs} == {a.id for a in A.ASSERTIONS} and 0 < len(recs) < 100
+    assert {r["assertionId"] for r in recs} <= {a.id for a in A.ASSERTIONS} and {"scan-activity", "data-reconciled"} <= {r["assertionId"] for r in recs} and 0 < len(recs) < 100
+    assert all(r["recordKind"] in ("sample", "exception") for r in recs)
+    summary = json.load(open(tmp_path / "o" / "evidence_summary.json"))
+    assert {x["assertionId"] for x in summary} == {a.id for a in A.ASSERTIONS} and all("populationChecksum" in x for x in summary)
     assert "| scan-activity |" in (tmp_path / "o" / "evidence_report.md").read_text()
     assert all(e["assertionId"] and e["reason"] for e in json.load(open(tmp_path / "o" / "evidence_exceptions.json")))
 
@@ -53,7 +60,7 @@ def test_the_main_entry_point_dispatches_the_subcommand_and_applies_env_pairs(tm
                    "--env", "EVIDENCE_SAMPLE_SIZE=2", "--env", "EVIDENCE_SEED=fixed"])
     assert rc == 0
     samples = [r for r in records(tmp_path) if r["recordKind"] == "sample"]
-    assert samples and all(r["sampleSeed"] == "fixed" for r in records(tmp_path) if r["recordKind"] == "attestation")
+    assert samples and all(x["sampleSeed"] == "fixed" for x in json.load(open(tmp_path / "o" / "evidence_summary.json")))
     per = {}
     for r in samples:
         per[r["assertionId"]] = per.get(r["assertionId"], 0) + 1
@@ -64,7 +71,7 @@ def test_the_main_entry_point_dispatches_the_subcommand_and_applies_env_pairs(tm
 def test_scale_volume_stays_bounded(tmp_path):
     assert local(tmp_path, "--local-rows", "20000") == 0
     recs = records(tmp_path)
-    assert len(recs) <= 9 * 51 and sum(len(json.dumps(r)) for r in recs) < 400_000
+    assert len(recs) <= 9 * 50 and sum(len(json.dumps(r)) for r in recs) < 400_000
 
 
 @pytest.mark.parametrize("extra, fragment", [
@@ -98,7 +105,7 @@ def test_upsert_push_overwrites_every_unused_slot_so_nothing_stale_survives(monk
     conn, res, sent = client.upsert.call_args.args
     built = records(tmp_path)
     assert (conn, res) == ("41", "9") and sent[:len(built)] == built and all(r["id"].startswith("vipr-ev-") for r in sent)
-    assert len(sent) == 9 * 51 and len({r["id"] for r in sent}) == 9 * 51
+    assert len(sent) == 9 * 50 and len({r["id"] for r in sent}) == 9 * 50
     assert {r["recordKind"] for r in sent[len(built):]} == {"vacant"} and not client.replace_via_session.called
 
 
@@ -119,7 +126,7 @@ def test_an_unusable_session_falls_back_to_an_upsert_that_still_clears_old_slots
         client.unverified, client.http_counts = 0, {200: 1}
         client.list_records.return_value = None
         assert local(tmp_path, "--push") == 0
-    assert len(client.upsert.call_args.args[2]) == 9 * 51
+    assert len(client.upsert.call_args.args[2]) == 9 * 50
 
 
 def test_one_resource_per_assertion_routes_each_group_to_its_own_resource(monkeypatch, tmp_path):
@@ -137,7 +144,7 @@ def test_one_resource_per_assertion_routes_each_group_to_its_own_resource(monkey
     calls = {c.args[1]: c.args[2] for c in client.upsert.call_args_list}
     assert set(calls) == {str(v) for v in mapping.values()}
     for assertion_id, res in mapping.items():
-        assert {r["assertionId"] for r in calls[str(res)]} == {assertion_id} and len(calls[str(res)]) == 51
+        assert {r["assertionId"] for r in calls[str(res)]} == {assertion_id} and len(calls[str(res)]) == 50
 
 
 @pytest.mark.parametrize("raw, fragment", [("nope", "JSON object"), ('{"scan-activity": 1}', "must name every assertion"),
@@ -187,7 +194,7 @@ def test_failed_records_report_the_evidence_schema_remedy(monkeypatch, tmp_path,
 def test_an_assertion_error_is_pushed_as_a_failing_record_and_exits_1(monkeypatch, tmp_path):
     with mock.patch.object(A.FindingsTicketed, "population", side_effect=KeyError("x")):
         rc, client = pushed(monkeypatch, tmp_path)
-    broken = next(r for r in client.replace_via_session.call_args.args[2] if r["id"] == "vipr-ev-findings-ticketed-attestation")
+    broken = next(r for r in client.replace_via_session.call_args.args[2] if r["id"] == "vipr-ev-findings-ticketed-exception-001")
     assert rc == 1 and broken["compliant"] is False and broken["reason"] == "evaluation error: KeyError"
 
 
@@ -233,22 +240,21 @@ def test_databricks_run_reads_the_batch_history_with_one_small_query(monkeypatch
     assert rc == 0 and hist.call_count == 1
     sql = hist.call_args.args[2]
     assert "t_vipr_all_open_findings" in sql and "COUNT(DISTINCT" in sql and "GROUP BY" in sql
-    scan = next(r for r in records(tmp_path) if r["id"] == "vipr-ev-scan-activity-attestation")
-    assert scan["cadenceKnown"] is True and scan["historyBatchDays"] == 2 and scan["scanDaysCovered"] == 2
+    assert scan_summary(tmp_path)["cadenceKnown"] is True and scan_summary(tmp_path)["historyBatchDays"] == 2 and scan_summary(tmp_path)["scanDaysCovered"] == 2
 
 
 def test_a_failing_history_query_degrades_to_unknown_cadence(monkeypatch, tmp_path, capsys):
     rc, hist = databricks(monkeypatch, tmp_path, mock.Mock(side_effect=RuntimeError("PERMISSION_DENIED: no access")))
     assert rc == 0
     assert "evidence history.unavailable reason=denied" in capsys.readouterr().err
-    scan = next(r for r in records(tmp_path) if r["id"] == "vipr-ev-scan-activity-attestation")
+    scan = scan_summary(tmp_path)
     assert scan["cadenceKnown"] is False and "longestGapDays" not in scan
 
 
 def test_stale_source_tables_are_logged_and_fail_only_the_reconciliation_assertion(monkeypatch, tmp_path, capsys):
     rc, _ = databricks(monkeypatch, tmp_path, mock.Mock(return_value=[]), "--max-source-age-days", "3", batch="2020-01-01")
     assert rc == 0 and "evidence source.stale table=findings" in capsys.readouterr().err
-    verdicts = {r["assertionId"]: r["compliant"] for r in records(tmp_path) if r["recordKind"] == "attestation"}
+    verdicts = {x["assertionId"]: x["compliant"] for x in json.load(open(tmp_path / "o" / "evidence_summary.json"))}
     assert verdicts["data-reconciled"] is False and verdicts["findings-ticketed"] is True and verdicts["open-within-sla"] is True
 
 

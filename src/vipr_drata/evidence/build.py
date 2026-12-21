@@ -5,11 +5,10 @@ from .. import log
 from ..batching import SEVERITIES, severity_of, size_of
 from ..db.secrets import ConfigError
 from . import METHOD_VERSION, RECORD_PREFIX
-from .assertions import ASSERTIONS, Context
+from .assertions import ASSERTIONS, Context, Verdict
 from .sampling import checksum, stratified
 
-RECORD_TYPES = {"attestation": "evidenceAttestation", "sample": "evidenceSample", "exception": "evidenceException",
-                "vacant": "evidenceVacant"}
+RECORD_TYPES = {"sample": "evidenceSample", "exception": "evidenceException", "vacant": "evidenceVacant"}
 MAX_RECORD_BYTES = 100_000
 MAX_LISTED_EXCEPTIONS = 5000
 Evidence = namedtuple("Evidence", "records results errors")
@@ -85,30 +84,31 @@ def build_assertion(assertion, ctx):
     bad_ids = {assertion.item_id(i) for i, _ in bad}
     listed = sorted(bad, key=lambda iv: assertion.worst(iv[0], ctx))[:policy.exception_cap] if not compliant else []
     listed_ids = {assertion.item_id(i) for i, _ in listed}
-    carrier = not compliant and not listed
     pool = good if policy.sample_basis == "compliant" else [iv for iv in judged if assertion.item_id(iv[0]) not in listed_ids]
     verdicts = {assertion.item_id(i): v for i, v in pool}
     sample = stratified([i for i, _ in pool], policy.sample_size, policy.seed, assertion.id, assertion.item_id,
                         assertion.strata, assertion.strata_order)
+    if not compliant and not listed and n:
+        why = cap("; ".join(reasons))
+        listed = [(i, Verdict(False, False, why)) for i in sample]
+        sample = []
     pct = None if not n else round(100.0 * len(good) / n, 2)
     summary = ("%d %s in scope; %d compliant (%s%%); target %.2f%%; exceptions %d; sample %d, seed %s" %
                (n, assertion.noun, len(good), "n/a" if pct is None else "%.2f" % pct, target, len(bad), len(sample), policy.seed))
-    attestation = {
-        "id": _id(assertion, "attestation"), "displayName": cap("ATTESTATION - %s: %s" % (assertion.title, "; ".join(reasons) if carrier else
-                                                   "no items in scope" if pct is None else
-                                                   "%d of %d compliant (%.2f%%), target %.2f%%" % (len(good), n, pct, target))),
-        **_common(assertion, "attestation", not carrier, ctx), "reason": cap("; ".join(reasons)) or None, "evidenceSummary": cap(summary),
+    facts_row = {
+        "assertionId": assertion.id, "assertionTitle": assertion.title, **ctx.stamp, "compliant": compliant,
+        "reason": cap("; ".join(reasons)) or None, "evidenceSummary": cap(summary),
         "populationCount": n, "compliantCount": len(good), "exceptionCount": len(bad),
         "undeterminedCount": sum(1 for _, v in bad if v.undetermined), "compliantPct": pct, "targetPct": target,
         "populationChecksum": checksum(assertion.item_id(i) for i, _ in judged), "sampleSize": len(sample),
         "sampleSeed": policy.seed, "sampleMethod": _method(ctx), "sampleBasis": policy.sample_basis,
         "exceptionsListed": len(listed), "windowDays": policy.window_days, "scopeSeverities": ",".join(policy.severities),
         **(_severity_facts([i for i, _ in judged], bad_ids, assertion) if assertion.by_severity else {}), **facts}
-    records = [clean(attestation)]
-    records += [_item_record(assertion, "sample", k, i, verdicts[assertion.item_id(i)], ctx) for k, i in enumerate(sample, 1)]
+    records = [_item_record(assertion, "sample", k, i, verdicts[assertion.item_id(i)], ctx) for k, i in enumerate(sample, 1)]
     records += [_item_record(assertion, "exception", k, i, v, ctx) for k, (i, v) in enumerate(listed, 1)]
-    result = {"assertion": assertion.id, "population": n, "compliant": len(good), "exceptions": len(bad), "undetermined": attestation["undeterminedCount"],
-              "pct": pct, "target": target, "ok": compliant, "reason": attestation["reason"], "sample": len(sample), "listed": len(listed),
+    result = {"assertion": assertion.id, "population": n, "compliant": len(good), "exceptions": len(bad), "undetermined": facts_row["undeterminedCount"],
+              "pct": pct, "target": target, "ok": compliant, "reason": facts_row["reason"], "sample": len(sample), "listed": len(listed),
+              "summary": clean(facts_row),
               "reasonCounts": Counter(re.sub(r"\d+", "N", v.reason or "undetermined") for _, v in bad).most_common(5),
               "exceptionList": [{"assertionId": assertion.id, "itemId": assertion.label(i), "reason": v.reason}
                                 for i, v in sorted(bad, key=lambda iv: assertion.worst(iv[0], ctx))[:MAX_LISTED_EXCEPTIONS]]}
@@ -117,8 +117,8 @@ def build_assertion(assertion, ctx):
 
 def _error_record(assertion, ctx, error):
     reason = "evaluation error: %s" % type(error).__name__
-    return clean({"id": _id(assertion, "attestation"), "displayName": cap("%s - not evaluated" % assertion.title),
-                  **_common(assertion, "attestation", False, ctx), "reason": reason, "evidenceSummary": reason, "populationCount": 0})
+    return clean({"id": _id(assertion, "exception", 1), "displayName": cap("%s - not evaluated" % assertion.title),
+                  **_common(assertion, "exception", False, ctx), "reason": reason, "evidenceSummary": reason})
 
 
 def build_evidence(findings, hosts, *, now, policy, stamp, history=None, rejected=0, assertions=ASSERTIONS):
@@ -140,13 +140,13 @@ def build_evidence(findings, hosts, *, now, policy, stamp, history=None, rejecte
     return Evidence(records, results, errors)
 
 
-def vacant_records(records, policy):
-    stamp = {k: records[0][k] for k in ("generatedAt", "sourceAsOf", "sourceAgeDays", "sourceFresh", "evidencePeriod", "methodVersion")
-             if k in records[0]}
+def vacant_records(records, policy, assertions=None):
+    first = records[0] if records else {}
+    stamp = {k: first[k] for k in ("generatedAt", "sourceAsOf", "sourceAgeDays", "sourceFresh", "evidencePeriod", "methodVersion") if k in first}
     used = {r["id"] for r in records}
     out = []
     for a in ASSERTIONS:
-        if not any(r["assertionId"] == a.id for r in records):
+        if assertions is not None and a.id not in assertions:
             continue
         for kind, count in (("sample", policy.sample_size), ("exception", policy.exception_cap)):
             for n in range(1, count + 1):
@@ -157,4 +157,4 @@ def vacant_records(records, policy):
 
 
 def max_records(policy, assertions=ASSERTIONS):
-    return len(assertions) * (1 + policy.sample_size + policy.exception_cap)
+    return len(assertions) * (policy.sample_size + policy.exception_cap)

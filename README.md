@@ -92,7 +92,7 @@ Before sending, the run reads the resource schema: it aborts (exit 2) when the s
 
 ## Evidence pipeline
 
-The records above mirror the source, one per finding and host, so a test's evidence file grows with the data. `vipr-drata evidence` (entry point `vipr-drata-evidence`) is a second pipeline with a Drata connection of its own whose evidence file does not grow. It judges every item of a control action's population, so the verdict covers all the data, and sends per action one attestation, a seeded sample of occurrences and, only when the action fails, the worst exceptions: a passing test stays at about 26 rows, and a failing one names every failing item in scope up to the exception cap (default 1000), so the file grows with the defects, not with the inventory. Populations of ignores, severity deviations and scanned hosts follow `EVIDENCE_SEVERITIES` (default critical, high).
+The records above mirror the source, one per finding and host, so a test's evidence file grows with the data. `vipr-drata evidence` (entry point `vipr-drata-evidence`) is a second pipeline with a Drata connection of its own whose evidence file does not grow. It judges every item of a control action's population, so the verdict covers all the data, and sends per action item rows only: a seeded sample of occurrences and, only when the action fails, the failing items: a passing test stays at about 26 rows, and a failing one names every failing item in scope up to the exception cap (default 1000), so the file grows with the defects, not with the inventory. Populations of ignores, severity deviations and scanned hosts follow `EVIDENCE_SEVERITIES` (default critical, high).
 
 | Assertion | Population | Compliant when |
 |---|---|---|
@@ -106,7 +106,7 @@ The records above mirror the source, one per finding and host, so a test's evide
 | `severity-deviations-governed` | open findings differing from scanner or CVSS | owner and SLA date |
 | `data-reconciled` | open findings | in both tables, known severity, host; sources fresh, no rejects |
 
-Records `vipr-ev-<assertion>-attestation`, `-sample-NNN`, `-exception-NNN`; every one has `assertionId`, `recordKind`, `compliant` and `generatedAt`, so each test is `assertionId = X` and `compliant = true`. The attestation carries population, compliant count and share, target, a population checksum, the sample seed and method. Its `compliant` is false only when no exception row can carry the failure (empty population, stale source, scan gap); otherwise the exceptions fail the test and the attestation stays out of the findings list. Samples draw from compliant occurrences by default; the seed is the run date. Names of people never leave: a person's ignore carries no identity. Do not Exclude a sample or exception row in Drata: its id is a slot, not an item. Empty populations fail, except for ignores, severity deviations and critical remediation (no critical, nothing to remediate). Each run also writes `evidence_report.md` and `evidence_exceptions.json` (every exception) to the output directory.
+Records `vipr-ev-<assertion>-sample-NNN`, `-exception-NNN` (item rows only); every one has `assertionId`, `recordKind`, `compliant` and `generatedAt`, so each test is `assertionId = X` and `compliant = true`. Population, compliant count and share, target, population checksum, sample seed and method are not sent to Drata; they go to `evidence_summary.json` and `evidence_report.md`. A failure that belongs to no single item (stale source, scan gap) is carried by the sample items as exception rows stating the cause. Samples draw from compliant occurrences by default; the seed is the run date. Names of people never leave: a person's ignore carries no identity. Do not Exclude a sample or exception row in Drata: its id is a slot, not an item. Empty populations fail in the run report and send no rows, except for ignores, severity deviations and critical remediation (no critical, nothing to remediate), which pass. Each run also writes `evidence_report.md`, `evidence_summary.json` (one summary per assertion) and `evidence_exceptions.json` (every exception) to the output directory.
 
 ```
 vipr-drata evidence --local                # synthetic data, no Databricks, no push
@@ -120,7 +120,7 @@ vipr-drata evidence                        # push to EVIDENCE_CONNECTION_ID / EV
 | `EVIDENCE_RESOURCE_MAP` | | JSON of assertion id to resource id: one resource per assertion instead of one shared resource |
 | `EVIDENCE_PUSH_MODE` | `session` | `session` replaces the resource, falling back to `upsert`; `upsert` overwrites every unused slot with a `vacant` placeholder the tests skip |
 | `EVIDENCE_SAMPLE_SIZE` | `25` | sample rows per assertion, 1-100 |
-| `EVIDENCE_EXCEPTION_CAP` | `1000` | named exception rows per failing assertion, 0-5000; the rest are counted on the attestation and listed in `evidence_exceptions.json` |
+| `EVIDENCE_EXCEPTION_CAP` | `1000` | named exception rows per failing assertion, 1-5000; the rest are counted in `evidence_summary.json` and listed in `evidence_exceptions.json` |
 | `EVIDENCE_SEVERITIES` | `critical,high` | severities in scope of the finding assertions |
 | `EVIDENCE_TARGETS` | | JSON of assertion id to required percent, default 100 each |
 | `EVIDENCE_WINDOW_DAYS`, `EVIDENCE_CRITICAL_DAYS` | `90`, `30` | window for closed findings; limit for criticals |

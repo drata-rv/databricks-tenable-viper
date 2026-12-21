@@ -6,7 +6,7 @@ from ..db.secrets import ConfigError
 
 DEFAULT_SEVERITIES = ("critical", "high")
 SAMPLE_BASES = ("compliant", "all")
-LIMITS = {"sample_size": (1, 100), "exception_cap": (0, 5000), "window_days": (1, 3650), "critical_days": (1, 3650),
+LIMITS = {"sample_size": (1, 100), "exception_cap": (1, 5000), "window_days": (1, 3650), "critical_days": (1, 3650),
           "stale_days": (0, 36500), "history_days": (2, 365), "max_records": (10, 50000)}
 
 
