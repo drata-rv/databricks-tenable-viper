@@ -3,7 +3,7 @@
     "id": "scan-activity",
     "name": "Vipr Evidence - Vulnerability scanning is active across hosts",
     "editor": "Builder",
-    "description": "Hosts holding open findings were observed by the scanner within the stale window, the newest observation is recent, and the daily batches show no gap longer than the window.",
+    "description": "Hosts holding open findings in scope were observed by the scanner within the stale window, the newest observation is recent, and the daily batches show no gap longer than the window.",
     "controls": [
       {
         "id": "DCF-18",

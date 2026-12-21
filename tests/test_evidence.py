@@ -41,8 +41,13 @@ def H(name, days=1, **kw):
 
 
 def ev(findings, hosts=None, history=None, rejected=0, stamp=None, **policy):
+    policy.setdefault("exception_cap", 25)
     pol = replace(Policy(seed="seed-1"), **policy)
     return build_evidence(findings, hosts or [], now=NOW, policy=pol, stamp=stamp or STAMP, history=history, rejected=rejected)
+
+
+def on(hosts):
+    return [F(i, assetName=h["name"]) for i, h in enumerate(hosts, 1)]
 
 
 def att(e, assertion_id):
@@ -170,7 +175,7 @@ def test_data_reconciled_gates_on_freshness_and_rejected_rows():
 
 def test_scan_activity_lists_undated_hosts_first_then_the_oldest():
     hosts = [H("a", 1), H("b", 3), H("c", 20), H("d", None)]
-    e = ev([F(1)], hosts)
+    e = ev(on(hosts), hosts)
     a = att(e, "scan-activity")
     assert (a["populationCount"], a["compliantCount"], a["undeterminedCount"], a["newestObservationAgeDays"]) == (4, 2, 1, 1)
     assert list(reasons(e, "scan-activity")) == ["d", "c"]
@@ -182,9 +187,9 @@ def test_scan_activity_lists_undated_hosts_first_then_the_oldest():
     ([H("a", None)], {}, "no observation date on any host"),
 ])
 def test_scan_activity_gates_on_the_newest_observation_and_the_cadence(hosts, history, fragment):
-    a = att(ev([F(1)], hosts, history=history), "scan-activity")
+    a = att(ev(on(hosts), hosts, history=history), "scan-activity")
     assert fragment in a["reason"]
-    ok = att(ev([F(1)], [H("a", 1)], history={"cadenceKnown": True, "longestGapDays": 1}), "scan-activity")
+    ok = att(ev(on([H("a", 1)]), [H("a", 1)], history={"cadenceKnown": True, "longestGapDays": 1}), "scan-activity")
     assert ok["compliant"] is True and "reason" not in ok
 
 
@@ -250,7 +255,7 @@ def test_records_are_small_unique_typed_and_inside_the_schema():
             ignored=i % 11 == 0, ignoredBy="Rule", ignoredType="automation_rule") for i in range(1, 600)]
     e = ev(fs, [H("h%d" % i, i % 12) for i in range(80)], history={"cadenceKnown": True, "historyBatchDays": 9, "scanDaysCovered": 9, "longestGapDays": 1})
     ids = [r["id"] for r in e.records]
-    assert len(ids) == len(set(ids)) and len(ids) <= max_records(Policy())
+    assert len(ids) == len(set(ids)) and len(ids) <= max_records(Policy(exception_cap=25))
     facts = evidence_schema.facts()
     for r in e.records:
         assert set(r) <= set(facts), set(r) - set(facts)
@@ -292,7 +297,7 @@ def test_policy_parsers_reject_what_cannot_work():
 def test_bound_is_the_same_for_every_data_volume():
     small, large = ev([F(1)], [H("a")]), ev([F(i, slaBreached=True, slaDate=iso(-1), missingTicket=True) for i in range(1, 5000)],
                                             [H("h%d" % i, 30) for i in range(2000)])
-    assert len(small.records) < len(large.records) <= max_records(Policy()) == 9 * 51
+    assert len(small.records) < len(large.records) <= max_records(Policy(exception_cap=25)) == 9 * 51
 
 
 def test_history_aggregates_batches_and_reports_the_longest_gap():
@@ -322,9 +327,9 @@ def test_history_query_reads_batch_counts_only_and_validates_the_table_name():
 
 def test_vacant_slots_complete_the_fixed_layout_of_every_assertion():
     e = ev([F(1, slaBreached=True, slaDate=iso(-1)), F(2)], [H("a")])
-    vacant = vacant_records(e.records, Policy())
+    vacant = vacant_records(e.records, Policy(exception_cap=25))
     layout = [r["id"] for r in e.records] + [r["id"] for r in vacant]
-    assert len(layout) == len(set(layout)) == max_records(Policy()) == 9 * 51
+    assert len(layout) == len(set(layout)) == max_records(Policy(exception_cap=25)) == 9 * 51
     assert all(r["recordKind"] == "vacant" and r["compliant"] is True and r["displayName"] == "vacant slot" for r in vacant)
     assert set(vacant[0]) <= set(evidence_schema.facts()) and vacant[0]["generatedAt"] == STAMP["generatedAt"]
 
@@ -334,7 +339,7 @@ def test_overwriting_every_slot_removes_a_fixed_exception_from_the_resource():
     fixed = ev([F(i) for i in range(1, 6)], [H("a")])
     store = {}
     for run in (broken, fixed):
-        store.update({r["id"]: r for r in run.records + vacant_records(run.records, Policy())})
+        store.update({r["id"]: r for r in run.records + vacant_records(run.records, Policy(exception_cap=25))})
     live = [r for r in store.values() if r["recordKind"] != "vacant"]
     assert not [r for r in live if r["recordKind"] == "exception"]
     assert att(fixed, "open-within-sla")["compliant"] is True and len(store) == 9 * 51
@@ -467,3 +472,35 @@ def test_closed_table_rows_become_closed_findings_once_and_feed_remediation():
     assert closed_table({}) == "" and "date_sub(current_date(), 90)" in closed_sql("c.s.t", 90)
     with pytest.raises(ConfigError):
         closed_sql("t; drop table x", 90)
+
+
+def test_every_failing_item_in_scope_is_named_under_the_default_cap_and_a_passing_test_stays_small():
+    from vipr_drata.evidence.policy import Policy as P
+
+    bad = [F(i, "high", slaBreached=True, slaDate=iso(-3)) for i in range(1, 301)]
+    e = build_evidence(bad + [F(999, "low", slaBreached=True, slaDate=iso(-3))], [], now=NOW, policy=replace(P(seed="s")), stamp=STAMP)
+    named = rows(e, "open-within-sla", "exception")
+    assert len(named) == 300 and len({r["itemId"] for r in named}) == 300 and att(e, "open-within-sla")["exceptionsListed"] == 300
+    good = build_evidence([F(i, "high") for i in range(1, 301)], [], now=NOW, policy=P(seed="s"), stamp=STAMP)
+    assert len([r for r in good.records if r["assertionId"] == "open-within-sla"]) == 1 + 25
+
+
+def test_ignores_deviations_and_hosts_follow_the_severity_scope():
+    fs = [F(1, "high", ignored=True, open=False), F(2, "low", ignored=True, open=False), F(3, "low", ignored=True, open=False, scannerSeverity="high"),
+          F(4, "high", severityChanged=True, hasOwner=False), F(5, "low", severityChanged=True, hasOwner=False),
+          F(6, "low", severityChanged=True, hasOwner=False, scannerSeverity="critical"), F(7, "high", assetName="in-scope"),
+          F(8, "low", assetName="low-only")]
+    e = ev(fs, [H("in-scope"), H("low-only"), H("unrelated")])
+    assert att(e, "ignores-governed")["populationCount"] == 2
+    assert att(e, "severity-deviations-governed")["populationCount"] == 2
+    assert att(e, "scan-activity")["populationCount"] == 1 and [r["itemId"] for r in rows(e, "scan-activity", "sample")] == ["in-scope"]
+    wide = ev(fs, [H("in-scope"), H("low-only")], severities=("critical", "high", "low"))
+    assert att(wide, "scan-activity")["populationCount"] == 2
+
+
+def test_the_exception_cap_goes_to_5000_and_no_further():
+    from vipr_drata.evidence.policy import check_limits
+
+    check_limits(replace(Policy(seed="s"), exception_cap=5000, max_records=50000))
+    with pytest.raises(ConfigError):
+        check_limits(replace(Policy(seed="s"), exception_cap=5001))

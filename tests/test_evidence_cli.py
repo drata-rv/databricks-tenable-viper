@@ -13,7 +13,8 @@ FILES = ("evidence_records.json", "evidence_exceptions.json", "evidence_report.m
 
 
 def local(tmp_path, *extra):
-    return cli.main(["evidence", "--local", "--local-data", str(tmp_path / "d"), "--output-dir", str(tmp_path / "o"), *extra])
+    cap = [] if "--exception-cap" in extra else ["--exception-cap", "25"]
+    return cli.main(["evidence", "--local", "--local-data", str(tmp_path / "d"), "--output-dir", str(tmp_path / "o"), *cap, *extra])
 
 
 def records(tmp_path):
@@ -68,7 +69,7 @@ def test_scale_volume_stays_bounded(tmp_path):
 
 @pytest.mark.parametrize("extra, fragment", [
     (["--sample-size", "0"], "sample_size must be an integer from 1 to 100"),
-    (["--sample-size", "100", "--exception-cap", "100"], "over EVIDENCE_MAX_RECORDS"),
+    (["--sample-size", "100", "--exception-cap", "2000"], "over EVIDENCE_MAX_RECORDS"),
     (["--targets", '{"nope": 90}'], "unknown assertion"),
     (["--sample-basis", "some"], "EVIDENCE_SAMPLE_BASIS"),
     (["--severities", "urgent"], "EVIDENCE_SEVERITIES"),

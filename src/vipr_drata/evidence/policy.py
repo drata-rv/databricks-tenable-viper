@@ -6,19 +6,19 @@ from ..db.secrets import ConfigError
 
 DEFAULT_SEVERITIES = ("critical", "high")
 SAMPLE_BASES = ("compliant", "all")
-LIMITS = {"sample_size": (1, 100), "exception_cap": (0, 100), "window_days": (1, 3650), "critical_days": (1, 3650),
-          "stale_days": (0, 36500), "history_days": (2, 365), "max_records": (10, 5000)}
+LIMITS = {"sample_size": (1, 100), "exception_cap": (0, 5000), "window_days": (1, 3650), "critical_days": (1, 3650),
+          "stale_days": (0, 36500), "history_days": (2, 365), "max_records": (10, 50000)}
 
 
 @dataclass(frozen=True)
 class Policy:
     sample_size: int = 25
-    exception_cap: int = 25
+    exception_cap: int = 1000
     window_days: int = 90
     critical_days: int = 30
     stale_days: int = 7
     history_days: int = 30
-    max_records: int = 1000
+    max_records: int = 12000
     severities: tuple = DEFAULT_SEVERITIES
     sample_basis: str = "compliant"
     seed: str = ""

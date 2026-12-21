@@ -10,9 +10,9 @@ Each test is one control action. A run judges every item of the action's populat
 |---|---|---|---|
 | Attestation | `attestation` | 1 | population, compliant count and share, target, checksum, source dates; `compliant` is false only when no exception row can carry the failure (empty population, stale source, scan gap) |
 | Sample | `sample` | up to `EVIDENCE_SAMPLE_SIZE` (25) | seeded random occurrences of the action, each with its dates, owner and ticket |
-| Exception | `exception` | up to `EVIDENCE_EXCEPTION_CAP` (25), only when the verdict fails | the worst items that miss the control |
+| Exception | `exception` | up to `EVIDENCE_EXCEPTION_CAP` (1000), only when the verdict fails | every item in scope that misses the control, worst first, one row each |
 
-A test evaluates its own assertion's records only, so its evidence file holds at most about 51 rows however many findings and hosts exist. The attestation row carries the population counts Drata's evidence does not show on its own.
+A test evaluates its own assertion's records only, so its evidence file holds about 26 rows while the test passes, and one named row per failing item, up to the exception cap, while it fails: it grows with the defects, not with the inventory. The attestation row carries the population counts Drata's evidence does not show on its own.
 
 A fourth kind, `vacant`, is a placeholder with `recordKind = vacant` that every test's filter skips. It exists only in `upsert` mode, which never deletes: each run overwrites every unused sample and exception slot with a placeholder, so a fixed exception does not linger as a failing row. `--push-mode session` (the default) replaces the whole resource and needs none.
 
@@ -136,7 +136,7 @@ A test filters its own assertion's records inside one shared resource. Confirm o
 
 - Controls: DCF-18 Vulnerability Scans; DCF-455 Quarterly Internal Vulnerability Scans
 - Editor: Builder
-- Description: Hosts holding open findings were observed by the scanner within the stale window, the newest observation is recent, and the daily batches show no gap longer than the window.
+- Description: Hosts holding open findings in scope were observed by the scanner within the stale window, the newest observation is recent, and the daily batches show no gap longer than the window.
 - Note: Needs the daily load: the host last-seen date is the newest observation of its open findings. When the daily table keeps earlier batches, the attestation also reports the scan days covered and the longest gap between them.
 
 Filtering criteria, Inclusion:

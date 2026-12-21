@@ -92,7 +92,7 @@ Before sending, the run reads the resource schema: it aborts (exit 2) when the s
 
 ## Evidence pipeline
 
-The records above mirror the source, one per finding and host, so a test's evidence file grows with the data. `vipr-drata evidence` (entry point `vipr-drata-evidence`) is a second pipeline with a Drata connection of its own whose evidence file does not grow. It judges every item of a control action's population, so the verdict covers all the data, and sends per action one attestation, a seeded sample of occurrences and, only when the action fails, the worst exceptions: at most 9 x (1 + 25 + 25) records, about 200 KB, whatever the volume.
+The records above mirror the source, one per finding and host, so a test's evidence file grows with the data. `vipr-drata evidence` (entry point `vipr-drata-evidence`) is a second pipeline with a Drata connection of its own whose evidence file does not grow. It judges every item of a control action's population, so the verdict covers all the data, and sends per action one attestation, a seeded sample of occurrences and, only when the action fails, the worst exceptions: a passing test stays at about 26 rows, and a failing one names every failing item in scope up to the exception cap (default 1000), so the file grows with the defects, not with the inventory. Populations of ignores, severity deviations and scanned hosts follow `EVIDENCE_SEVERITIES` (default critical, high).
 
 | Assertion | Population | Compliant when |
 |---|---|---|
@@ -120,7 +120,7 @@ vipr-drata evidence                        # push to EVIDENCE_CONNECTION_ID / EV
 | `EVIDENCE_RESOURCE_MAP` | | JSON of assertion id to resource id: one resource per assertion instead of one shared resource |
 | `EVIDENCE_PUSH_MODE` | `session` | `session` replaces the resource, falling back to `upsert`; `upsert` overwrites every unused slot with a `vacant` placeholder the tests skip |
 | `EVIDENCE_SAMPLE_SIZE` | `25` | sample rows per assertion, 1-100 |
-| `EVIDENCE_EXCEPTION_CAP` | `25` | exception rows per failing assertion, 0-100 |
+| `EVIDENCE_EXCEPTION_CAP` | `1000` | named exception rows per failing assertion, 0-5000; the rest are counted on the attestation and listed in `evidence_exceptions.json` |
 | `EVIDENCE_SEVERITIES` | `critical,high` | severities in scope of the finding assertions |
 | `EVIDENCE_TARGETS` | | JSON of assertion id to required percent, default 100 each |
 | `EVIDENCE_WINDOW_DAYS`, `EVIDENCE_CRITICAL_DAYS` | `90`, `30` | window for closed findings; limit for criticals |
@@ -129,7 +129,7 @@ vipr-drata evidence                        # push to EVIDENCE_CONNECTION_ID / EV
 | `EVIDENCE_SEED` | run date | pin to repeat a sample |
 | `EVIDENCE_ALLOW_EMPTY` | | assertion ids allowed to have no items |
 | `EVIDENCE_CLOSED_TABLE` | derived from `VIPR_FINDINGS_TABLE` (`t_vipr_all_findings` to `t_vipr_closed_last_24hr_findings`) | table of recent closures, read over the last `EVIDENCE_WINDOW_DAYS` batches and merged as closed findings; unreadable table logs `closed.unavailable` and the run goes on without closures |
-| `EVIDENCE_MAX_RECORDS` | `1000` | abort above this |
+| `EVIDENCE_MAX_RECORDS` | `12000` | abort above this; the bound is assertions x (1 + sample size + exception cap) |
 
 It reads the same tables and settings as the main run. Create the evidence connection from [`schemas/vipr_evidence.schema.json`](schemas/vipr_evidence.schema.json) (display name key `displayName`), then `python custom-tests/create_drafts.py --catalog evidence_catalog.json`. Tests: [`custom-tests/evidence.md`](custom-tests/evidence.md). Regenerate the schema, catalog and document with `python -m vipr_drata.evidence.schema` and `python custom-tests/render.py`.
 

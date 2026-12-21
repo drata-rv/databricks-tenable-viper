@@ -19,7 +19,7 @@ BY_ID = {t["id"]: t for t in CATALOG}
 CLEAN = ev([F(1, "critical", hasOwner=True), F(2, "high", ignored=False), F(3, "high", ignored=True, ignoredBy="Rule", ignoredType="automation_rule"),
             F(4, "high", open=False, closedAt=iso(-3), closedAfterSla=False, slaDate=iso(-1), firstSeen=iso(-20)),
             F(5, "medium", severityChanged=True)],
-           [H("a", 1), H("b", 2)], history={"cadenceKnown": True, "historyBatchDays": 9, "scanDaysCovered": 9, "longestGapDays": 1})
+           [H("host-1", 1), H("host-2", 2)], history={"cadenceKnown": True, "historyBatchDays": 9, "scanDaysCovered": 9, "longestGapDays": 1})
 
 
 def scored(test, records, now=NOW):

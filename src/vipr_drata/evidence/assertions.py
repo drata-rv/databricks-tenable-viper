@@ -47,6 +47,9 @@ class Context:
     def scoped(self, f):
         return severity_of(f) in self.policy.severities
 
+    def scoped_either(self, f):
+        return self.scoped(f) or f.get("scannerSeverity") in self.policy.severities
+
 
 class Assertion:
     id = title = description = ""
@@ -106,15 +109,16 @@ def team(f):
 class ScanActivity(Assertion):
     id = "scan-activity"
     title = "Vulnerability scanning is active across hosts"
-    description = ("Hosts holding open findings were observed by the scanner within the stale window, the newest observation "
+    description = ("Hosts holding open findings in scope were observed by the scanner within the stale window, the newest observation "
                    "is recent, and the daily batches show no gap longer than the window.")
     controls = (("DCF-18", "Vulnerability Scans"), ("DCF-455", "Quarterly Internal Vulnerability Scans"))
     kind, noun, by_severity = "host", "hosts", False
-    empty_reason = "no host holds an open finding, so scanning cannot be evidenced"
+    empty_reason = "no host holds an open finding in scope, so scanning cannot be evidenced"
     note = 'Needs the daily load: the host last-seen date is the newest observation of its open findings. When the daily table keeps earlier batches, the attestation also reports the scan days covered and the longest gap between them.'
 
     def population(self, ctx):
-        return ctx.hosts
+        names = {f.get("assetName") for f in ctx.live if ctx.scoped(f) and f.get("assetName")}
+        return [h for h in ctx.hosts if h.get("name") in names]
 
     def label(self, h):
         return h.get("name") or str(h.get("id"))[-12:]
@@ -346,7 +350,7 @@ class IgnoresGoverned(Assertion):
     note = 'An empty population passes: there is nothing to govern.'
 
     def population(self, ctx):
-        return [f for f in ctx.findings if f.get("ignored") is True]
+        return [f for f in ctx.findings if f.get("ignored") is True and ctx.scoped_either(f)]
 
     @staticmethod
     def source(f):
@@ -396,7 +400,7 @@ class SeverityGoverned(Assertion):
     note = 'An empty population passes: there is nothing to govern. The scanner comparison needs SCANNER_TOOL.'
 
     def population(self, ctx):
-        return [f for f in ctx.live if f.get("severityChanged") is True or f.get("severityDiffersFromCvss") is True]
+        return [f for f in ctx.live if (f.get("severityChanged") is True or f.get("severityDiffersFromCvss") is True) and ctx.scoped_either(f)]
 
     def judge(self, f, ctx):
         gaps = [g for ok, g in ((f.get("hasOwner") is True, "no owner"), (bool(f.get("slaDate")), "no SLA date")) if not ok]
