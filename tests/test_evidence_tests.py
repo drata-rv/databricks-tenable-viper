@@ -177,3 +177,15 @@ def test_the_drafts_tool_creates_the_simple_tests_with_their_own_state_file(tmp_
     first = [c for c in fake.writes("/monitoring-tests") if not c[1].endswith("recipe")]
     assert {c[2]["name"] for c in first} == {t["name"] for t in SIMPLE} and all(c[2]["connectionIds"] == [41] for c in first)
     assert (tmp_path / "output" / "custom-test-drafts-evidence_simple_catalog.json").exists()
+
+
+def test_a_prod_evidence_connection_may_share_a_number_with_the_sandbox_main_connection(tmp_path, monkeypatch):
+    monkeypatch.setenv("DRATA_DEPLOY_API_KEY_PROD", "prod-deploy")
+    monkeypatch.delenv("DRATA_PROD", raising=False)
+    fake = Fake({("GET", "/custom-connections/32?expand[]=customResources"):
+                 [Reply(200, {"id": 32, "clientAlias": "Vipr_Evidence", "customResources": [{"id": 1, "name": "Evidence"}]})]})
+    rc, fake = drafts(tmp_path, monkeypatch, "--prod", "--connection-id", "32", "--resource-id", "1", fake=fake, catalog="evidence_simple_catalog.json")
+    assert rc == 0 and fake.created == 2 and fake.headers["Authorization"] == "Bearer prod-deploy"
+    monkeypatch.setenv("DRATA_PROD", "true")
+    rc, fake = drafts(tmp_path, monkeypatch, "--prod", "--connection-id", "32", "--resource-id", "1", catalog="evidence_simple_catalog.json")
+    assert rc == 2 and fake.created == 0

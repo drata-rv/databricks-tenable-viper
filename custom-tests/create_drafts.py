@@ -238,7 +238,8 @@ def main(argv=None, session=None):
     try:
         if not args.connection_id:
             raise ConfigError("connection id required (--connection-id or %s_CONNECTION_ID)" % prefix)
-        if evidence and str(args.connection_id) == os.getenv("DRATA_CONNECTION_ID"):
+        main_prod = (os.getenv("DRATA_PROD") or "").strip().lower() in ("1", "true", "yes", "on")
+        if evidence and main_prod == args.prod and str(args.connection_id) == os.getenv("DRATA_CONNECTION_ID"):
             raise ConfigError("the evidence tests must go to the evidence connection, not DRATA_CONNECTION_ID")
         args.workspace_id = args.workspace_id or os.getenv("DRATA_WORKSPACE_ID_PROD" if args.prod else "DRATA_WORKSPACE_ID") or None
         key = os.getenv("DRATA_DEPLOY_API_KEY_PROD" if args.prod else "DRATA_DEPLOY_API_KEY") or drata_api_key(args.prod)
