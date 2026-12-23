@@ -84,7 +84,7 @@ def test_evidence_file_size_does_not_grow_with_the_data():
         assert len(scored(t, big.records)) <= 50, t["id"]
 
 
-def drafts(tmp_path, monkeypatch, *extra, fake=None):
+def drafts(tmp_path, monkeypatch, *extra, fake=None, catalog="evidence_catalog.json"):
     monkeypatch.setenv("DRATA_DEPLOY_API_KEY", "deploy-key")
     monkeypatch.setenv("DRATA_CONNECTION_ID", "32")
     monkeypatch.setenv("DRATA_RESOURCE_ID", "5")
@@ -93,7 +93,7 @@ def drafts(tmp_path, monkeypatch, *extra, fake=None):
     monkeypatch.setattr(cd, "STATE", tmp_path / "output" / "custom-test-drafts.json")
     fake = fake or Fake({("GET", "/custom-connections/%d?expand[]=customResources" % i):
                          [Reply(200, {"id": i, "clientAlias": "Vipr_Evidence", "customResources": [{"id": 7, "name": "Evidence"}]})] for i in (41, 55)})
-    return cd.main(["--catalog", "evidence_catalog.json", *extra], session=fake), fake
+    return cd.main(["--catalog", catalog, *extra], session=fake), fake
 
 
 def test_the_drafts_tool_creates_the_evidence_catalog_with_its_own_state_file(tmp_path, monkeypatch):
@@ -143,3 +143,37 @@ def test_every_test_skips_vacant_placeholders_and_keeps_the_evidence_inside_its_
         got = scored(t, full)
         assert got and all(r["recordKind"] != "vacant" for r, _ in got) and len(got) <= 50, t["id"]
         assert any(c["fact"] == "recordKind" and c["operator"] == "notEqual" for c in t["filter"]["evaluator"]["all"])
+
+
+SIMPLE = json.loads((ROOT / "custom-tests" / "evidence_simple_catalog.json").read_text())
+
+
+@pytest.mark.parametrize("test", SIMPLE, ids=lambda t: t["id"])
+def test_simple_tests_are_valid_and_named_apart_from_the_other_catalogs(test):
+    for rule in (test["filter"]["evaluator"], test["condition"]):
+        assert rules.check(rule, PROPS) == [] and rules.count_conditions(rule) <= rules.MAX_CONDITIONS
+    assert test["filter"]["mode"] == "inclusion" and test["editor"] == "Builder" and test["controls"] and len(test["name"]) <= 80
+    others = {t["name"] for t in CATALOG} | {t["name"] for t in json.loads((ROOT / "custom-tests" / "catalog.json").read_text())}
+    assert test["name"] not in others and len({t["name"] for t in SIMPLE}) == len(SIMPLE) == 2
+
+
+def test_the_simple_tests_pass_on_clean_data_and_fail_on_failing_or_stale_items():
+    refreshed, healthy = SIMPLE
+    results = scored(refreshed, CLEAN.records)
+    assert results and all(ok for _, ok in results) and len(results) == len(CLEAN.records)
+    results = scored(healthy, CLEAN.records)
+    assert results and all(ok for _, ok in results)
+    failing = [dict(r, compliant=False) for r in CLEAN.records[:2]] + CLEAN.records[2:]
+    assert [ok for _, ok in scored(healthy, failing)].count(False) == 2
+    stale = [dict(r, generatedAt=iso(-5)) for r in CLEAN.records]
+    assert not any(ok for _, ok in scored(refreshed, stale)) and scored(healthy, stale) == []
+    vacant = dict(CLEAN.records[0], recordKind="vacant", compliant=True, generatedAt=iso(-9))
+    assert scored(refreshed, [vacant]) == [] and scored(healthy, [vacant]) == []
+
+
+def test_the_drafts_tool_creates_the_simple_tests_with_their_own_state_file(tmp_path, monkeypatch):
+    rc, fake = drafts(tmp_path, monkeypatch, catalog="evidence_simple_catalog.json")
+    assert rc == 0 and fake.created == 2
+    first = [c for c in fake.writes("/monitoring-tests") if not c[1].endswith("recipe")]
+    assert {c[2]["name"] for c in first} == {t["name"] for t in SIMPLE} and all(c[2]["connectionIds"] == [41] for c in first)
+    assert (tmp_path / "output" / "custom-test-drafts-evidence_simple_catalog.json").exists()
