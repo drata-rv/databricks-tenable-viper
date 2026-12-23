@@ -54,6 +54,42 @@ variables:
     default: America/New_York
   schedule_status:
     default: PAUSED
+  evidence_connection_id:
+    default: ""
+  evidence_resource_id:
+    default: ""
+  evidence_resource_map:
+    default: ""
+  evidence_push_mode:
+    default: session
+  evidence_sample_size:
+    default: "25"
+  evidence_exception_cap:
+    default: "1000"
+  evidence_window_days:
+    default: "90"
+  evidence_critical_days:
+    default: "30"
+  evidence_history_days:
+    default: "30"
+  evidence_max_records:
+    default: "12000"
+  evidence_severities:
+    default: ""
+  evidence_targets:
+    default: ""
+  evidence_sample_basis:
+    default: compliant
+  evidence_seed:
+    default: ""
+  evidence_allow_empty:
+    default: ""
+  evidence_closed_table:
+    default: ""
+  evidence_schedule_cron:
+    default: "0 30 20 * * ?"
+  evidence_schedule_status:
+    default: PAUSED
 
 artifacts:
   vipr_drata:
@@ -132,6 +168,90 @@ resources:
         quartz_cron_expression: ${var.schedule_cron}
         timezone_id: ${var.schedule_timezone}
         pause_status: ${var.schedule_status}
+
+    vipr_drata_evidence:
+      name: vipr-drata-evidence-${bundle.target}
+      max_concurrent_runs: 1
+      tasks:
+        - task_key: evidence
+          environment_key: default
+          python_wheel_task:
+            package_name: vipr_drata
+            entry_point: vipr-drata-evidence
+            parameters:
+              - --workspace
+              - ${var.workspace_name}
+              - --warehouse-id
+              - ${var.warehouse_id}
+              - --env
+              - DATABRICKS_SECRET_SCOPE_TEST=${var.secret_scope}
+              - --env
+              - DATABRICKS_SECRET_SCOPE_PROD=${var.secret_scope}
+              - --env
+              - VIPR_FINDINGS_TABLE=${var.findings_table}
+              - --env
+              - VIPR_ASSETS_TABLE=${var.assets_table}
+              - --env
+              - TENABLE_ASSETS_TABLE=${var.tenable_assets_table}
+              - --env
+              - DRATA_PROD=${var.drata_prod}
+              - --env
+              - MAX_SOURCE_AGE_DAYS=${var.max_source_age_days}
+              - --env
+              - MIN_FINDINGS=${var.min_findings}
+              - --env
+              - MIN_ASSETS=${var.min_assets}
+              - --env
+              - SCAN_STALE_DAYS=${var.scan_stale_days}
+              - --env
+              - MAX_REJECT_RATIO=${var.max_reject_ratio}
+              - --env
+              - SCANNER_TOOL=${var.scanner_tool}
+              - --env
+              - SCANNER_SEVERITY_MAP=${var.scanner_severity_map}
+              - --env
+              - EVIDENCE_CONNECTION_ID=${var.evidence_connection_id}
+              - --env
+              - EVIDENCE_RESOURCE_ID=${var.evidence_resource_id}
+              - --env
+              - EVIDENCE_RESOURCE_MAP=${var.evidence_resource_map}
+              - --env
+              - EVIDENCE_PUSH_MODE=${var.evidence_push_mode}
+              - --env
+              - EVIDENCE_SAMPLE_SIZE=${var.evidence_sample_size}
+              - --env
+              - EVIDENCE_EXCEPTION_CAP=${var.evidence_exception_cap}
+              - --env
+              - EVIDENCE_WINDOW_DAYS=${var.evidence_window_days}
+              - --env
+              - EVIDENCE_CRITICAL_DAYS=${var.evidence_critical_days}
+              - --env
+              - EVIDENCE_HISTORY_DAYS=${var.evidence_history_days}
+              - --env
+              - EVIDENCE_MAX_RECORDS=${var.evidence_max_records}
+              - --env
+              - EVIDENCE_SEVERITIES=${var.evidence_severities}
+              - --env
+              - EVIDENCE_TARGETS=${var.evidence_targets}
+              - --env
+              - EVIDENCE_SAMPLE_BASIS=${var.evidence_sample_basis}
+              - --env
+              - EVIDENCE_SEED=${var.evidence_seed}
+              - --env
+              - EVIDENCE_ALLOW_EMPTY=${var.evidence_allow_empty}
+              - --env
+              - EVIDENCE_CLOSED_TABLE=${var.evidence_closed_table}
+      environments:
+        - environment_key: default
+          spec:
+            client: "2"
+            dependencies:
+              - ./dist/*.whl
+              - ./vendor/*.whl
+      schedule:
+        quartz_cron_expression: ${var.evidence_schedule_cron}
+        timezone_id: ${var.schedule_timezone}
+        pause_status: ${var.evidence_schedule_status}
 
     smoke_test:
       name: vipr-drata-smoke-${bundle.target}
