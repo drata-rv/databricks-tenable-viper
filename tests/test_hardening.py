@@ -253,10 +253,11 @@ def test_evidence_job_passes_every_setting_the_evidence_run_reads_and_matches_it
                "DRATA_CONNECTION_ID", "DRATA_RESOURCE_ID"}
     assert not sorted(read - skipped - passed), "not passed to the evidence job"
     assert all(re.search(r"^%s=" % k, env, flags=re.M) for k in passed)
-    assert "pause_status: ${var.evidence_schedule_status}" in job
+    assert "pause_status: ${var.evidence_schedule_status}" in job and "DRATA_PROD=${var.evidence_drata_prod}" in job
+    assert "evidence_drata_prod" not in _job(yml, "vipr_drata_sync")
     default = lambda name: re.search(r"^  %s:\n    default: \"?([^\"\n]*)\"?$" % name, yml, flags=re.M).group(1)
     args = evidence_parser().parse_args([])
     for name in ("sample_size", "exception_cap", "window_days", "critical_days", "history_days", "max_records"):
         assert default("evidence_" + name) == str(getattr(args, name)), name
     assert default("evidence_sample_basis") == args.sample_basis and default("evidence_push_mode") == "session"
-    assert default("evidence_schedule_status") == "PAUSED" and default("evidence_connection_id") == ""
+    assert default("evidence_schedule_status") == "PAUSED" and default("evidence_connection_id") == "" and default("evidence_drata_prod") == "false"
