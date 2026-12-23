@@ -129,7 +129,7 @@ vipr-drata evidence                        # push to EVIDENCE_CONNECTION_ID / EV
 | `EVIDENCE_SEED` | run date | pin to repeat a sample |
 | `EVIDENCE_ALLOW_EMPTY` | | assertion ids allowed to have no items |
 | `EVIDENCE_CLOSED_TABLE` | derived from `VIPR_FINDINGS_TABLE` (`t_vipr_all_findings` to `t_vipr_closed_last_24hr_findings`) | table of recent closures, read over the last `EVIDENCE_WINDOW_DAYS` batches and merged as closed findings; unreadable table logs `closed.unavailable` and the run goes on without closures |
-| `EVIDENCE_MAX_RECORDS` | `12000` | abort above this; the bound is assertions x (1 + sample size + exception cap) |
+| `EVIDENCE_MAX_RECORDS` | `12000` | abort above this; the bound is assertions x (sample size + exception cap) |
 
 It reads the same tables and settings as the main run. Create the evidence connection from [`schemas/vipr_evidence.schema.json`](schemas/vipr_evidence.schema.json) (display name key `displayName`), then `python custom-tests/create_drafts.py --catalog evidence_catalog.json`. Tests: [`custom-tests/evidence.md`](custom-tests/evidence.md). Regenerate the schema, catalog and document with `python -m vipr_drata.evidence.schema` and `python custom-tests/render.py`.
 

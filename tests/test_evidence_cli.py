@@ -267,3 +267,8 @@ def test_env_example_lists_every_evidence_setting_the_cli_reads():
     env = (root / ".env.example").read_text()
     used = set(re.findall(r'"(EVIDENCE_[A-Z_]+)"', code))
     assert used and all(re.search(r"^%s=" % k, env, flags=re.M) for k in used), sorted(used)
+
+
+def test_a_mistyped_prod_flag_is_a_config_error_not_a_silent_sandbox_run(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("DRATA_PROD", "ture")
+    assert local(tmp_path) == 2 and "DRATA_PROD must be true or false" in capsys.readouterr().err

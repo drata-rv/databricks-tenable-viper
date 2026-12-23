@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 
 from .. import __version__, log
 from ..batching import freshness, size_of, source_as_of
-from ..cli import (_dump, _env_number, _env_str, _has_tables, deliver, parse_scale)
+from ..cli import (_dump, _env_bool, _env_number, _env_str, _has_tables, deliver, parse_scale)
 from ..db.access import classify
 from ..db.auth import get_client_for_env
 from ..db.secrets import ConfigError
@@ -30,7 +30,7 @@ def build_parser():
     p.add_argument("--warehouse-id", default=os.getenv("DATABRICKS_WAREHOUSE_ID"))
     p.add_argument("--output-dir", default=_env_str("OUTPUT_DIR", "output"))
     p.add_argument("--stale-days", type=int, default=_env_number("SCAN_STALE_DAYS", 7, int), help="a host is stale beyond this age")
-    p.add_argument("--drata-prod", action="store_true", default=_env_str("DRATA_PROD", "").lower() in ("1", "true", "yes", "on"))
+    p.add_argument("--drata-prod", action="store_true", default=_env_bool("DRATA_PROD"), help="push to the Drata prod tenant")
     p.add_argument("--push-mode", choices=["upsert", "session"], default=None, help="session replaces the resource (default, falls back to upsert); env EVIDENCE_PUSH_MODE")
     p.add_argument("--connection-id", default=os.getenv("EVIDENCE_CONNECTION_ID"), help="evidence connection, never the main one")
     p.add_argument("--resource-id", default=os.getenv("EVIDENCE_RESOURCE_ID"))

@@ -167,3 +167,17 @@ def test_a_missing_key_or_connection_is_a_config_error(monkeypatch, tmp_path, ca
     assert cd.main(["--state", str(tmp_path / "d.json")], session=Fake()) == 2
     monkeypatch.delenv("DRATA_CONNECTION_ID")
     assert cd.main([], session=Fake()) == 2 and "connection id required" in capsys.readouterr().err
+
+
+def test_prod_never_takes_the_sandbox_deploy_key_or_workspace(env, monkeypatch, capsys):
+    monkeypatch.setenv("DRATA_WORKSPACE_ID", "7")
+    monkeypatch.delenv("DRATA_API_KEY_PROD", raising=False)
+    assert run(env, Fake(), "--prod", "--dry-run") == 2 and "DRATA_API_KEY_PROD" in capsys.readouterr().err
+    monkeypatch.setenv("DRATA_DEPLOY_API_KEY_PROD", "prod-deploy")
+    monkeypatch.setenv("DRATA_WORKSPACE_ID_PROD", "9")
+    fake = Fake({("GET", "/custom-connections/32?expand[]=customResources"): [Reply(200, CONN)]})
+    assert run(env, fake, "--prod", "--dry-run") == 0
+    assert fake.headers["Authorization"] == "Bearer prod-deploy"
+    assert all("/workspaces/7/" not in path for _, path, _ in fake.calls) and any("/workspaces/9/" in path for _, path, _ in fake.calls)
+    sandbox = Fake()
+    assert run(env, sandbox, "--dry-run") == 0 and sandbox.headers["Authorization"] == "Bearer deploy-key"

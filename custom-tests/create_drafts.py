@@ -171,7 +171,8 @@ def create_one(api, workspace, connection, test, recipe, known, update):
 
 def deploy(api, tests, args):
     workspace, connection, provider, resource = resolve_target(api, args)
-    log.info("drafts", "target", workspace_id=workspace, connection_id=connection, provider=provider, resource=resource, tests=len(tests))
+    log.info("drafts", "target", tenant="prod" if args.prod else "sandbox", workspace_id=workspace, connection_id=connection,
+             provider=provider, resource=resource, tests=len(tests))
     recipes = {t["id"]: recipe_for(t, provider, resource) for t in tests}
     invalid = validate_all(api, workspace, recipes)
     if invalid:
@@ -206,14 +207,14 @@ def deploy(api, tests, args):
 def build_parser():
     env = lambda k: os.getenv(k) or None  # noqa: E731
     p = argparse.ArgumentParser(prog="create_drafts", description=__doc__)
-    p.add_argument("--workspace-id", default=env("DRATA_WORKSPACE_ID"), help="default: the only workspace the key can see")
+    p.add_argument("--workspace-id", default=None, help="default: DRATA_WORKSPACE_ID (DRATA_WORKSPACE_ID_PROD with --prod), else the only workspace the key can see")
     p.add_argument("--connection-id", help="default: DRATA_CONNECTION_ID, or EVIDENCE_CONNECTION_ID for the evidence catalog")
     p.add_argument("--resource-id", help="default: DRATA_RESOURCE_ID, or EVIDENCE_RESOURCE_ID for the evidence catalog; else the connection's only resource")
     p.add_argument("--only", help="comma-separated catalog ids")
     p.add_argument("--dry-run", action="store_true", help="validate every recipe, create nothing")
     p.add_argument("--update", action="store_true", help="replace the logic of drafts this tool already created")
     p.add_argument("--retry-uncertain", action="store_true", help="create tests whose earlier create timed out")
-    p.add_argument("--prod", action="store_true", help="use DRATA_API_KEY_PROD")
+    p.add_argument("--prod", action="store_true", help="prod tenant: DRATA_DEPLOY_API_KEY_PROD or DRATA_API_KEY_PROD, never the sandbox deploy key")
     p.add_argument("--catalog", default="catalog.json", help="catalog.json (partitions and items) or evidence_catalog.json")
     p.add_argument("--state", default=None, help="default: one state file per catalog")
     return p
@@ -239,7 +240,8 @@ def main(argv=None, session=None):
             raise ConfigError("connection id required (--connection-id or %s_CONNECTION_ID)" % prefix)
         if evidence and str(args.connection_id) == os.getenv("DRATA_CONNECTION_ID"):
             raise ConfigError("the evidence tests must go to the evidence connection, not DRATA_CONNECTION_ID")
-        key = os.getenv("DRATA_DEPLOY_API_KEY") or drata_api_key(args.prod)
+        args.workspace_id = args.workspace_id or os.getenv("DRATA_WORKSPACE_ID_PROD" if args.prod else "DRATA_WORKSPACE_ID") or None
+        key = os.getenv("DRATA_DEPLOY_API_KEY_PROD" if args.prod else "DRATA_DEPLOY_API_KEY") or drata_api_key(args.prod)
         api = Api(os.getenv("DRATA_API_BASE") or "https://public-api.drata.com", key, session)
         return deploy(api, load_catalog(args.only, args.catalog), args)
     except ConfigError as e:
