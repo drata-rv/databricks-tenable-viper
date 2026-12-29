@@ -109,8 +109,7 @@ def team(f):
 class ScanActivity(Assertion):
     id = "scan-activity"
     title = "Vulnerability scanning is active across hosts"
-    description = ("Hosts holding open findings in scope were observed by the scanner within the stale window, the newest observation "
-                   "is recent, and the daily batches show no gap longer than the window.")
+    description = "Verifies that vulnerability scanning is active across hosts that hold open findings in scope. Each item is one host, evaluated on its last observation date against the stale window. The run also evaluates the age of the newest observation and the longest gap between daily batches against the same window."
     controls = (("DCF-18", "Vulnerability Scans"), ("DCF-455", "Quarterly Internal Vulnerability Scans"))
     kind, noun, by_severity = "host", "hosts", False
     empty_reason = "no host holds an open finding in scope, so scanning cannot be evidenced"
@@ -168,8 +167,7 @@ class ScanActivity(Assertion):
 class FindingsPrioritized(Assertion):
     id = "findings-prioritized"
     title = "Open findings are prioritized with an owner and an SLA"
-    description = ("Every open finding in scope carries a Vipr severity, a remediation owner and an SLA date. A sample shows "
-                   "the scanner rating, the Vipr rating and the owner and SLA assigned.")
+    description = "Verifies that open findings in scope are prioritized. Each item is one open finding, evaluated on whether a remediation owner and an SLA date are recorded."
     controls = (("DCF-23", "Security Issues are Prioritized"), ("DCF-20", "Name to confirm in tenant"),
                 ("DCF-16", "Name to confirm in tenant"))
     empty_reason = "no open finding is in scope"
@@ -189,7 +187,7 @@ class FindingsPrioritized(Assertion):
 class FindingsTicketed(Assertion):
     id = "findings-ticketed"
     title = "Open findings are tracked in tickets"
-    description = "Every open finding in scope names a remediation ticket. A sample shows the ticket, owner and SLA of each finding."
+    description = "Verifies that open findings in scope are tracked in remediation tickets. Each item is one open finding, evaluated on whether it names a remediation ticket."
     controls = (("DCF-18", "Vulnerability Scans"), ("DCF-315", "Management of Security Vulnerabilities"))
     empty_reason = "no open finding is in scope"
 
@@ -210,9 +208,10 @@ class FindingsTicketed(Assertion):
 class OpenWithinSla(Assertion):
     id = "open-within-sla"
     title = "Open findings are within their SLA"
-    description = "No open finding in scope is past its SLA date. A sample shows the SLA date and time remaining of open findings."
-    controls = (("DCF-160", "Service Level Agreements (SLAs) for Security"), ("DCF-456", "Vulnerabilities Identified and Resolved"),
-                ("DCF-24", "SLA for Security Bugs"), ("DCF-18", "Vulnerability Scans"))
+    description = "Verifies that open findings in scope are within their SLA. Each item is one open finding, evaluated on its SLA date against the current date."
+    controls = (("DCF-24", "SLA for Security Bugs"), ("DCF-677", "Name to confirm in tenant"),
+                ("DCF-160", "Service Level Agreements (SLAs) for Security"), ("DCF-456", "Vulnerabilities Identified and Resolved"),
+                ("DCF-18", "Vulnerability Scans"))
     empty_reason = "no open finding is in scope"
 
     def population(self, ctx):
@@ -246,10 +245,9 @@ class OpenWithinSla(Assertion):
 class RemediationEvents(Assertion):
     id = "remediation-within-sla"
     title = "Findings are remediated within their SLA"
-    description = ("Findings closed in the window were closed on or before their SLA date. A sample shows closures with "
-                   "found, closed and SLA dates.")
-    controls = (("DCF-160", "Service Level Agreements (SLAs) for Security"), ("DCF-456", "Vulnerabilities Identified and Resolved"),
-                ("DCF-24", "SLA for Security Bugs"))
+    description = "Verifies that findings closed in the window were closed within their SLA. Each item is one closed finding, evaluated on its closed date against its SLA date."
+    controls = (("DCF-24", "SLA for Security Bugs"), ("DCF-160", "Service Level Agreements (SLAs) for Security"),
+                ("DCF-456", "Vulnerabilities Identified and Resolved"))
     empty_reason = "no finding in scope was closed in the window, so remediation cannot be evidenced"
     note = 'Passes only when findings closed in the window. An empty window fails unless the assertion is listed in EVIDENCE_ALLOW_EMPTY.'
 
@@ -284,8 +282,7 @@ class RemediationEvents(Assertion):
 class CriticalPatched(Assertion):
     id = "critical-patched-in-30-days"
     title = "Critical findings are remediated within the critical window"
-    description = ("Critical findings closed in the window were closed within the critical limit of days from first sight, and no "
-                   "open critical finding is older than the limit.")
+    description = "Verifies that critical findings are remediated within the critical window. Each item is one critical finding, open or closed in the window, evaluated on the days from first seen to closed, or to today while open, against the critical limit."
     controls = (("DCF-297", "Critical Patches Installed"), ("DCF-24", "SLA for Security Bugs"))
     allow_empty = True
     empty_reason = "no critical finding is open or was closed in the window"
@@ -341,8 +338,7 @@ class CriticalPatched(Assertion):
 class IgnoresGoverned(Assertion):
     id = "ignores-governed"
     title = "Ignored findings have a source, an owner and a rationale"
-    description = ("Every ignored finding records who or what ignored it and has an owner; a finding ignored by a person also "
-                   "has a rationale. A sample shows how ignores are recorded.")
+    description = "Verifies that ignored findings are governed. Each item is one ignored finding, evaluated on a recorded ignore source, a remediation owner and, for a manual ignore, a rationale."
     controls = (("DCF-15", "Name to confirm in tenant"), ("DCF-17", "Name to confirm in tenant"),
                 ("DCF-183", "Vulnerability Management"))
     allow_empty = True
@@ -391,8 +387,7 @@ class IgnoresGoverned(Assertion):
 class SeverityGoverned(Assertion):
     id = "severity-deviations-governed"
     title = "Severity deviations have an owner and an SLA"
-    description = ("Every open finding whose Vipr severity differs from the scanner rating or the CVSS band, in either direction, "
-                   "has an owner and an SLA date.")
+    description = "Verifies that severity deviations are governed. Each item is one open finding whose Vipr severity differs from the scanner rating or the CVSS band, evaluated on whether a remediation owner and an SLA date are recorded."
     controls = (("DCF-23", "Security Issues are Prioritized"), ("DCF-183", "Vulnerability Management"),
                 ("DCF-24", "SLA for Security Bugs"))
     allow_empty = True
@@ -419,8 +414,7 @@ class SeverityGoverned(Assertion):
 class DataReconciled(Assertion):
     id = "data-reconciled"
     title = "Source data is fresh and reconciles across tables"
-    description = ("The source tables are within the allowed age, no source row was rejected, and every open finding has a Vipr "
-                   "severity. The run summary counts how the daily load, the bulk table and the host list reconcile.")
+    description = "Verifies that the source data is current and consistent. Each item is one open finding, evaluated on whether it carries a Vipr severity. The run also evaluates the age of the source tables and the count of rejected source rows."
     controls = (("DCF-18", "Vulnerability Scans"), ("DCF-456", "Vulnerabilities Identified and Resolved"))
     empty_reason = "no open finding was read from the source tables"
     note = 'Only this test checks freshness and the sync: it also fails when its record is older than 2 days. The others skip records older than 2 days, so a stopped sync leaves them with no results. Reconciliation gaps between tables are counted in the run summary and are not listed as findings.'
@@ -454,6 +448,60 @@ class DataReconciled(Assertion):
         return "%d source rows were rejected" % ctx.rejected if ctx.rejected else None
 
 
+class FindingsReconciled(Assertion):
+    id = "findings-reconciled"
+    title = "Open findings reconcile between the bulk table and daily load"
+    description = "Verifies that open findings reconcile between the bulk findings table and the daily load. Each item is one open finding, evaluated on its presence in both sources."
+    controls = (("DCF-18", "Vulnerability Scans"), ("DCF-456", "Vulnerabilities Identified and Resolved"))
+    empty_reason = "no open finding was read from the source tables"
+    note = 'Needs the daily load: without it every finding is undetermined and the test fails.'
+
+    def population(self, ctx):
+        return ctx.live
+
+    def judge(self, f, ctx):
+        in_load, in_bulk = f.get("inDailyLoad"), f.get("inFindingsTable")
+        if in_load is None or in_bulk is None:
+            return undetermined("daily load not read")
+        gaps = [g for ok, g in ((in_load, "not in the daily load"), (in_bulk, "not in the bulk table")) if not ok]
+        return failed(" and ".join(gaps)) if gaps else OK
+
+    def row(self, f, ctx):
+        row = finding_row(f)
+        row.update({"inDailyLoad": f.get("inDailyLoad"), "inFindingsTable": f.get("inFindingsTable")})
+        return row
+
+    def summary(self, f, ctx):
+        return "Severity %s; daily load %s; bulk table %s" % ((severity_of(f),) + tuple(
+            "yes" if f.get(k) is True else "no" if f.get(k) is False else "unknown" for k in ("inDailyLoad", "inFindingsTable")))
+
+
+class FindingsMatchedToAssets(Assertion):
+    id = "findings-matched-to-assets"
+    title = "Open findings are matched to a host"
+    description = "Verifies that open findings in scope are matched to hosts. Each item is one open finding, evaluated on whether it resolves to a host record."
+    controls = (("DCF-20", "Name to confirm in tenant"), ("DCF-23", "Security Issues are Prioritized"),
+                ("DCF-16", "Name to confirm in tenant"))
+    empty_reason = "no open finding is in scope"
+
+    def population(self, ctx):
+        return [f for f in ctx.live if ctx.scoped(f)]
+
+    def judge(self, f, ctx):
+        resolved = f.get("assetResolved")
+        if resolved is None:
+            return undetermined("host match unknown")
+        return OK if resolved else failed("no host record")
+
+    def row(self, f, ctx):
+        row = finding_row(f)
+        row["assetResolved"] = f.get("assetResolved")
+        return row
+
+    def summary(self, f, ctx):
+        return "Host %s; Vipr %s; owner %s" % (f.get("assetName") or "none", severity_of(f), team(f))
+
+
 ASSERTIONS = (ScanActivity(), FindingsPrioritized(), FindingsTicketed(), OpenWithinSla(), RemediationEvents(), CriticalPatched(),
-              IgnoresGoverned(), SeverityGoverned(), DataReconciled())
+              IgnoresGoverned(), SeverityGoverned(), DataReconciled(), FindingsReconciled(), FindingsMatchedToAssets())
 BY_ID = {a.id: a for a in ASSERTIONS}

@@ -3,7 +3,7 @@
     "id": "scan-activity",
     "name": "Vipr Evidence - Vulnerability scanning is active across hosts",
     "editor": "Builder",
-    "description": "Hosts holding open findings in scope were observed by the scanner within the stale window, the newest observation is recent, and the daily batches show no gap longer than the window.",
+    "description": "Verifies that vulnerability scanning is active across hosts that hold open findings in scope. Each item is one host, evaluated on its last observation date against the stale window. The run also evaluates the age of the newest observation and the longest gap between daily batches against the same window.",
     "controls": [
       {
         "id": "DCF-18",
@@ -51,7 +51,7 @@
     "id": "findings-prioritized",
     "name": "Vipr Evidence - Open findings are prioritized with an owner and an SLA",
     "editor": "Builder",
-    "description": "Every open finding in scope carries a Vipr severity, a remediation owner and an SLA date. A sample shows the scanner rating, the Vipr rating and the owner and SLA assigned.",
+    "description": "Verifies that open findings in scope are prioritized. Each item is one open finding, evaluated on whether a remediation owner and an SLA date are recorded.",
     "controls": [
       {
         "id": "DCF-23",
@@ -103,7 +103,7 @@
     "id": "findings-ticketed",
     "name": "Vipr Evidence - Open findings are tracked in tickets",
     "editor": "Builder",
-    "description": "Every open finding in scope names a remediation ticket. A sample shows the ticket, owner and SLA of each finding.",
+    "description": "Verifies that open findings in scope are tracked in remediation tickets. Each item is one open finding, evaluated on whether it names a remediation ticket.",
     "controls": [
       {
         "id": "DCF-18",
@@ -151,8 +151,16 @@
     "id": "open-within-sla",
     "name": "Vipr Evidence - Open findings are within their SLA",
     "editor": "Builder",
-    "description": "No open finding in scope is past its SLA date. A sample shows the SLA date and time remaining of open findings.",
+    "description": "Verifies that open findings in scope are within their SLA. Each item is one open finding, evaluated on its SLA date against the current date.",
     "controls": [
+      {
+        "id": "DCF-24",
+        "name": "SLA for Security Bugs"
+      },
+      {
+        "id": "DCF-677",
+        "name": "Name to confirm in tenant"
+      },
       {
         "id": "DCF-160",
         "name": "Service Level Agreements (SLAs) for Security"
@@ -160,10 +168,6 @@
       {
         "id": "DCF-456",
         "name": "Vulnerabilities Identified and Resolved"
-      },
-      {
-        "id": "DCF-24",
-        "name": "SLA for Security Bugs"
       },
       {
         "id": "DCF-18",
@@ -207,8 +211,12 @@
     "id": "remediation-within-sla",
     "name": "Vipr Evidence - Findings are remediated within their SLA",
     "editor": "Builder",
-    "description": "Findings closed in the window were closed on or before their SLA date. A sample shows closures with found, closed and SLA dates.",
+    "description": "Verifies that findings closed in the window were closed within their SLA. Each item is one closed finding, evaluated on its closed date against its SLA date.",
     "controls": [
+      {
+        "id": "DCF-24",
+        "name": "SLA for Security Bugs"
+      },
       {
         "id": "DCF-160",
         "name": "Service Level Agreements (SLAs) for Security"
@@ -216,10 +224,6 @@
       {
         "id": "DCF-456",
         "name": "Vulnerabilities Identified and Resolved"
-      },
-      {
-        "id": "DCF-24",
-        "name": "SLA for Security Bugs"
       }
     ],
     "filter": {
@@ -259,7 +263,7 @@
     "id": "critical-patched-in-30-days",
     "name": "Vipr Evidence - Critical findings are remediated within the critical window",
     "editor": "Builder",
-    "description": "Critical findings closed in the window were closed within the critical limit of days from first sight, and no open critical finding is older than the limit.",
+    "description": "Verifies that critical findings are remediated within the critical window. Each item is one critical finding, open or closed in the window, evaluated on the days from first seen to closed, or to today while open, against the critical limit.",
     "controls": [
       {
         "id": "DCF-297",
@@ -307,7 +311,7 @@
     "id": "ignores-governed",
     "name": "Vipr Evidence - Ignored findings have a source, an owner and a rationale",
     "editor": "Builder",
-    "description": "Every ignored finding records who or what ignored it and has an owner; a finding ignored by a person also has a rationale. A sample shows how ignores are recorded.",
+    "description": "Verifies that ignored findings are governed. Each item is one ignored finding, evaluated on a recorded ignore source, a remediation owner and, for a manual ignore, a rationale.",
     "controls": [
       {
         "id": "DCF-15",
@@ -359,7 +363,7 @@
     "id": "severity-deviations-governed",
     "name": "Vipr Evidence - Severity deviations have an owner and an SLA",
     "editor": "Builder",
-    "description": "Every open finding whose Vipr severity differs from the scanner rating or the CVSS band, in either direction, has an owner and an SLA date.",
+    "description": "Verifies that severity deviations are governed. Each item is one open finding whose Vipr severity differs from the scanner rating or the CVSS band, evaluated on whether a remediation owner and an SLA date are recorded.",
     "controls": [
       {
         "id": "DCF-23",
@@ -411,7 +415,7 @@
     "id": "data-reconciled",
     "name": "Vipr Evidence - Source data is fresh and reconciles across tables",
     "editor": "Builder",
-    "description": "The source tables are within the allowed age, no source row was rejected, and every open finding has a Vipr severity. The run summary counts how the daily load, the bulk table and the host list reconcile.",
+    "description": "Verifies that the source data is current and consistent. Each item is one open finding, evaluated on whether it carries a Vipr severity. The run also evaluates the age of the source tables and the count of rejected source rows.",
     "controls": [
       {
         "id": "DCF-18",
@@ -454,5 +458,105 @@
       ]
     },
     "note": "Only this test checks freshness and the sync: it also fails when its record is older than 2 days. The others skip records older than 2 days, so a stopped sync leaves them with no results. Reconciliation gaps between tables are counted in the run summary and are not listed as findings."
+  },
+  {
+    "id": "findings-reconciled",
+    "name": "Vipr Evidence - Open findings reconcile between the bulk table and daily load",
+    "editor": "Builder",
+    "description": "Verifies that open findings reconcile between the bulk findings table and the daily load. Each item is one open finding, evaluated on its presence in both sources.",
+    "controls": [
+      {
+        "id": "DCF-18",
+        "name": "Vulnerability Scans"
+      },
+      {
+        "id": "DCF-456",
+        "name": "Vulnerabilities Identified and Resolved"
+      }
+    ],
+    "filter": {
+      "mode": "inclusion",
+      "evaluator": {
+        "all": [
+          {
+            "fact": "assertionId",
+            "operator": "equal",
+            "value": "findings-reconciled"
+          },
+          {
+            "fact": "recordKind",
+            "operator": "notEqual",
+            "value": "vacant"
+          },
+          {
+            "fact": "generatedAt",
+            "operator": "withinLastDays",
+            "value": 2
+          }
+        ]
+      }
+    },
+    "condition": {
+      "all": [
+        {
+          "fact": "compliant",
+          "operator": "equal",
+          "value": true
+        }
+      ]
+    },
+    "note": "Needs the daily load: without it every finding is undetermined and the test fails."
+  },
+  {
+    "id": "findings-matched-to-assets",
+    "name": "Vipr Evidence - Open findings are matched to a host",
+    "editor": "Builder",
+    "description": "Verifies that open findings in scope are matched to hosts. Each item is one open finding, evaluated on whether it resolves to a host record.",
+    "controls": [
+      {
+        "id": "DCF-20",
+        "name": "Name to confirm in tenant"
+      },
+      {
+        "id": "DCF-23",
+        "name": "Security Issues are Prioritized"
+      },
+      {
+        "id": "DCF-16",
+        "name": "Name to confirm in tenant"
+      }
+    ],
+    "filter": {
+      "mode": "inclusion",
+      "evaluator": {
+        "all": [
+          {
+            "fact": "assertionId",
+            "operator": "equal",
+            "value": "findings-matched-to-assets"
+          },
+          {
+            "fact": "recordKind",
+            "operator": "notEqual",
+            "value": "vacant"
+          },
+          {
+            "fact": "generatedAt",
+            "operator": "withinLastDays",
+            "value": 2
+          }
+        ]
+      }
+    },
+    "condition": {
+      "all": [
+        {
+          "fact": "compliant",
+          "operator": "equal",
+          "value": true
+        }
+      ]
+    },
+    "note": null
   }
 ]

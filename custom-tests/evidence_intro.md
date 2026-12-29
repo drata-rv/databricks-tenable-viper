@@ -36,6 +36,6 @@ Each record carries `generatedAt`, and every filter except the freshness test's 
 
 Do not use Exclude on a sample or exception row: its id is a slot, and tomorrow the slot holds another item. Fix the finding, or change the target with `EVIDENCE_TARGETS`.
 
-## One resource or nine
+## One resource or eleven
 
-A test filters its own assertion's records inside one shared resource. Confirm once, with a draft test, that Drata's evidence file lists only the records the test scored and not the ones its filter skipped. If it lists the skipped ones too, give each assertion a resource of its own: create nine resources in the evidence connection with the same schema, set `EVIDENCE_RESOURCE_MAP` to `{"<assertion id>": <resource id>, ...}`, and create each draft with `create_drafts.py --catalog evidence_catalog.json --only <assertion id> --resource-id <resource id>`. The filters stay valid and each evidence file then holds one assertion's records only.
+A test filters its own assertion's records inside one shared resource. Confirm once, with a draft test, that Drata's evidence file lists only the records the test scored and not the ones its filter skipped. If it lists the skipped ones too, give each assertion a resource of its own: create eleven resources in the evidence connection with the same schema, set `EVIDENCE_RESOURCE_MAP` to `{"<assertion id>": <resource id>, ...}`, and create each draft with `create_drafts.py --catalog evidence_catalog.json --only <assertion id> --resource-id <resource id>`. The filters stay valid and each evidence file then holds one assertion's records only.

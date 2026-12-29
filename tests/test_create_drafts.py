@@ -72,10 +72,10 @@ def test_every_catalog_test_becomes_a_valid_recipe_of_the_connection():
         assert rules.check(res["evaluator"], PROPS) == [] and len(t["name"]) <= 191
 
 
-def test_description_carries_the_note_and_the_suggested_controls():
+def test_description_carries_the_suggested_controls_and_no_note():
     t = next(t for t in CATALOG if t["id"] == "ignored-have-owner")
     text = cd.description_of(t)
-    assert text.startswith(t["description"]) and "Suggested controls: DCF-15; DCF-17; DCF-183 Vulnerability Management" in text
+    assert text.startswith(t["description"]) and t["note"] not in text and "Suggested controls: DCF-15; DCF-17; DCF-183 Vulnerability Management" in text
     assert "Name to confirm" not in text and "Suggested controls" not in cd.description_of(dict(t, controls=[], note=None))
 
 

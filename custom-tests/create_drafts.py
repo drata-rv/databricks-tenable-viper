@@ -91,8 +91,6 @@ def recipe_for(test, provider, resource):
 
 def description_of(test):
     text = test["description"]
-    if test.get("note"):
-        text += "\n\n" + test["note"]
     controls = ["%s %s" % (c["id"], c["name"]) if c["name"] != PLACEHOLDER else c["id"] for c in test["controls"]]
     return text + ("\n\nSuggested controls: " + "; ".join(controls) if controls else "")
 

@@ -71,7 +71,7 @@ def test_the_main_entry_point_dispatches_the_subcommand_and_applies_env_pairs(tm
 def test_scale_volume_stays_bounded(tmp_path):
     assert local(tmp_path, "--local-rows", "20000") == 0
     recs = records(tmp_path)
-    assert len(recs) <= 9 * 50 and sum(len(json.dumps(r)) for r in recs) < 400_000
+    assert len(recs) <= len(A.ASSERTIONS) * 50 and sum(len(json.dumps(r)) for r in recs) < 400_000
 
 
 @pytest.mark.parametrize("extra, fragment", [
@@ -105,7 +105,7 @@ def test_upsert_push_overwrites_every_unused_slot_so_nothing_stale_survives(monk
     conn, res, sent = client.upsert.call_args.args
     built = records(tmp_path)
     assert (conn, res) == ("41", "9") and sent[:len(built)] == built and all(r["id"].startswith("vipr-ev-") for r in sent)
-    assert len(sent) == 9 * 50 and len({r["id"] for r in sent}) == 9 * 50
+    assert len(sent) == len(A.ASSERTIONS) * 50 and len({r["id"] for r in sent}) == len(A.ASSERTIONS) * 50
     assert {r["recordKind"] for r in sent[len(built):]} == {"vacant"} and not client.replace_via_session.called
 
 
@@ -126,7 +126,7 @@ def test_an_unusable_session_falls_back_to_an_upsert_that_still_clears_old_slots
         client.unverified, client.http_counts = 0, {200: 1}
         client.list_records.return_value = None
         assert local(tmp_path, "--push") == 0
-    assert len(client.upsert.call_args.args[2]) == 9 * 50
+    assert len(client.upsert.call_args.args[2]) == len(A.ASSERTIONS) * 50
 
 
 def test_one_resource_per_assertion_routes_each_group_to_its_own_resource(monkeypatch, tmp_path):

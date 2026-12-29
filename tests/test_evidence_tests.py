@@ -1,5 +1,6 @@
 import json
 import pathlib
+import re
 from datetime import timedelta
 
 import create_drafts as cd
@@ -98,7 +99,7 @@ def drafts(tmp_path, monkeypatch, *extra, fake=None, catalog="evidence_catalog.j
 
 def test_the_drafts_tool_creates_the_evidence_catalog_with_its_own_state_file(tmp_path, monkeypatch):
     rc, fake = drafts(tmp_path, monkeypatch)
-    assert rc == 0 and fake.created == len(CATALOG) == 9
+    assert rc == 0 and fake.created == len(CATALOG) == len(A.ASSERTIONS)
     first = [c for c in fake.writes("/monitoring-tests") if not c[1].endswith("recipe")]
     assert {c[2]["name"] for c in first} == {t["name"] for t in CATALOG} and all(c[2]["connectionIds"] == [41] for c in first)
     state = tmp_path / "output" / "custom-test-drafts-evidence_catalog.json"
@@ -189,3 +190,14 @@ def test_a_prod_evidence_connection_may_share_a_number_with_the_sandbox_main_con
     monkeypatch.setenv("DRATA_PROD", "true")
     rc, fake = drafts(tmp_path, monkeypatch, "--prod", "--connection-id", "32", "--resource-id", "1", catalog="evidence_simple_catalog.json")
     assert rc == 2 and fake.created == 0
+
+
+DESCRIPTION_RULE = re.compile(r"\b(pass|passes|passed|fail|fails|failed|every|skipped|empty|no)\b", re.I)
+
+
+@pytest.mark.parametrize("test", CATALOG + SIMPLE, ids=lambda t: t["id"])
+def test_descriptions_state_the_purpose_and_the_evaluation_without_outcome_wording(test):
+    text = cd.description_of(test)
+    assert test["description"].startswith("Verifies that ") and "Each item is " in test["description"]
+    assert not DESCRIPTION_RULE.search(test["description"]) and "\n\n" not in test["description"]
+    assert text.startswith(test["description"]) and text.count("\n\n") <= 1 and (not test.get("note") or test["note"] not in text)

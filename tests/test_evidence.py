@@ -297,7 +297,7 @@ def test_policy_parsers_reject_what_cannot_work():
 def test_bound_is_the_same_for_every_data_volume():
     small, large = ev([F(1)], [H("a")]), ev([F(i, slaBreached=True, slaDate=iso(-1), missingTicket=True) for i in range(1, 5000)],
                                             [H("h%d" % i, 30) for i in range(2000)])
-    assert len(small.records) < len(large.records) <= max_records(Policy(exception_cap=25)) == 9 * 50
+    assert len(small.records) < len(large.records) <= max_records(Policy(exception_cap=25)) == len(A.ASSERTIONS) * 50
 
 
 def test_history_aggregates_batches_and_reports_the_longest_gap():
@@ -329,7 +329,7 @@ def test_vacant_slots_complete_the_fixed_layout_of_every_assertion():
     e = ev([F(1, slaBreached=True, slaDate=iso(-1)), F(2)], [H("a")])
     vacant = vacant_records(e.records, Policy(exception_cap=25))
     layout = [r["id"] for r in e.records] + [r["id"] for r in vacant]
-    assert len(layout) == len(set(layout)) == max_records(Policy(exception_cap=25)) == 9 * 50
+    assert len(layout) == len(set(layout)) == max_records(Policy(exception_cap=25)) == len(A.ASSERTIONS) * 50
     assert all(r["recordKind"] == "vacant" and r["compliant"] is True and r["displayName"] == "vacant slot" for r in vacant)
     assert set(vacant[0]) <= set(evidence_schema.facts()) and vacant[0]["generatedAt"] == STAMP["generatedAt"]
 
@@ -342,7 +342,7 @@ def test_overwriting_every_slot_removes_a_fixed_exception_from_the_resource():
         store.update({r["id"]: r for r in run.records + vacant_records(run.records, Policy(exception_cap=25))})
     live = [r for r in store.values() if r["recordKind"] != "vacant"]
     assert not [r for r in live if r["recordKind"] == "exception"]
-    assert att(fixed, "open-within-sla")["compliant"] is True and len(store) == 9 * 50
+    assert att(fixed, "open-within-sla")["compliant"] is True and len(store) == len(A.ASSERTIONS) * 50
     assert len([r for r in broken.records if r["recordKind"] == "exception" and r["assertionId"] == "open-within-sla"]) == 5
 
 

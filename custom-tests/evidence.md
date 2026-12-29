@@ -36,9 +36,9 @@ Each record carries `generatedAt`, and every filter except the freshness test's 
 
 Do not use Exclude on a sample or exception row: its id is a slot, and tomorrow the slot holds another item. Fix the finding, or change the target with `EVIDENCE_TARGETS`.
 
-## One resource or nine
+## One resource or eleven
 
-A test filters its own assertion's records inside one shared resource. Confirm once, with a draft test, that Drata's evidence file lists only the records the test scored and not the ones its filter skipped. If it lists the skipped ones too, give each assertion a resource of its own: create nine resources in the evidence connection with the same schema, set `EVIDENCE_RESOURCE_MAP` to `{"<assertion id>": <resource id>, ...}`, and create each draft with `create_drafts.py --catalog evidence_catalog.json --only <assertion id> --resource-id <resource id>`. The filters stay valid and each evidence file then holds one assertion's records only.
+A test filters its own assertion's records inside one shared resource. Confirm once, with a draft test, that Drata's evidence file lists only the records the test scored and not the ones its filter skipped. If it lists the skipped ones too, give each assertion a resource of its own: create eleven resources in the evidence connection with the same schema, set `EVIDENCE_RESOURCE_MAP` to `{"<assertion id>": <resource id>, ...}`, and create each draft with `create_drafts.py --catalog evidence_catalog.json --only <assertion id> --resource-id <resource id>`. The filters stay valid and each evidence file then holds one assertion's records only.
 
 ## Facts
 
@@ -135,7 +135,7 @@ A test filters its own assertion's records inside one shared resource. Confirm o
 
 - Controls: DCF-18 Vulnerability Scans; DCF-455 Quarterly Internal Vulnerability Scans
 - Editor: Builder
-- Description: Hosts holding open findings in scope were observed by the scanner within the stale window, the newest observation is recent, and the daily batches show no gap longer than the window.
+- Description: Verifies that vulnerability scanning is active across hosts that hold open findings in scope. Each item is one host, evaluated on its last observation date against the stale window. The run also evaluates the age of the newest observation and the longest gap between daily batches against the same window.
 - Note: Needs the daily load: the host last-seen date is the newest observation of its open findings. When the daily table keeps earlier batches, the run summary also reports the scan days covered and the longest gap between them.
 
 Filtering criteria, Inclusion:
@@ -160,7 +160,7 @@ Condition:
 
 - Controls: DCF-23 Security Issues are Prioritized; DCF-20 Name to confirm in tenant; DCF-16 Name to confirm in tenant
 - Editor: Builder
-- Description: Every open finding in scope carries a Vipr severity, a remediation owner and an SLA date. A sample shows the scanner rating, the Vipr rating and the owner and SLA assigned.
+- Description: Verifies that open findings in scope are prioritized. Each item is one open finding, evaluated on whether a remediation owner and an SLA date are recorded.
 
 Filtering criteria, Inclusion:
 
@@ -184,7 +184,7 @@ Condition:
 
 - Controls: DCF-18 Vulnerability Scans; DCF-315 Management of Security Vulnerabilities
 - Editor: Builder
-- Description: Every open finding in scope names a remediation ticket. A sample shows the ticket, owner and SLA of each finding.
+- Description: Verifies that open findings in scope are tracked in remediation tickets. Each item is one open finding, evaluated on whether it names a remediation ticket.
 
 Filtering criteria, Inclusion:
 
@@ -206,9 +206,9 @@ Condition:
 
 ### 4. Vipr Evidence - Open findings are within their SLA
 
-- Controls: DCF-160 Service Level Agreements (SLAs) for Security; DCF-456 Vulnerabilities Identified and Resolved; DCF-24 SLA for Security Bugs; DCF-18 Vulnerability Scans
+- Controls: DCF-24 SLA for Security Bugs; DCF-677 Name to confirm in tenant; DCF-160 Service Level Agreements (SLAs) for Security; DCF-456 Vulnerabilities Identified and Resolved; DCF-18 Vulnerability Scans
 - Editor: Builder
-- Description: No open finding in scope is past its SLA date. A sample shows the SLA date and time remaining of open findings.
+- Description: Verifies that open findings in scope are within their SLA. Each item is one open finding, evaluated on its SLA date against the current date.
 
 Filtering criteria, Inclusion:
 
@@ -230,9 +230,9 @@ Condition:
 
 ### 5. Vipr Evidence - Findings are remediated within their SLA
 
-- Controls: DCF-160 Service Level Agreements (SLAs) for Security; DCF-456 Vulnerabilities Identified and Resolved; DCF-24 SLA for Security Bugs
+- Controls: DCF-24 SLA for Security Bugs; DCF-160 Service Level Agreements (SLAs) for Security; DCF-456 Vulnerabilities Identified and Resolved
 - Editor: Builder
-- Description: Findings closed in the window were closed on or before their SLA date. A sample shows closures with found, closed and SLA dates.
+- Description: Verifies that findings closed in the window were closed within their SLA. Each item is one closed finding, evaluated on its closed date against its SLA date.
 - Note: Passes only when findings closed in the window. An empty window fails unless the assertion is listed in EVIDENCE_ALLOW_EMPTY.
 
 Filtering criteria, Inclusion:
@@ -257,7 +257,7 @@ Condition:
 
 - Controls: DCF-297 Critical Patches Installed; DCF-24 SLA for Security Bugs
 - Editor: Builder
-- Description: Critical findings closed in the window were closed within the critical limit of days from first sight, and no open critical finding is older than the limit.
+- Description: Verifies that critical findings are remediated within the critical window. Each item is one critical finding, open or closed in the window, evaluated on the days from first seen to closed, or to today while open, against the critical limit.
 - Note: An empty population passes: no critical finding exists to remediate. The test then has no rows and the run summary reports zero criticals in scope.
 
 Filtering criteria, Inclusion:
@@ -282,7 +282,7 @@ Condition:
 
 - Controls: DCF-15 Name to confirm in tenant; DCF-17 Name to confirm in tenant; DCF-183 Vulnerability Management
 - Editor: Builder
-- Description: Every ignored finding records who or what ignored it and has an owner; a finding ignored by a person also has a rationale. A sample shows how ignores are recorded.
+- Description: Verifies that ignored findings are governed. Each item is one ignored finding, evaluated on a recorded ignore source, a remediation owner and, for a manual ignore, a rationale.
 - Note: An empty population passes: there is nothing to govern.
 
 Filtering criteria, Inclusion:
@@ -307,7 +307,7 @@ Condition:
 
 - Controls: DCF-23 Security Issues are Prioritized; DCF-183 Vulnerability Management; DCF-24 SLA for Security Bugs
 - Editor: Builder
-- Description: Every open finding whose Vipr severity differs from the scanner rating or the CVSS band, in either direction, has an owner and an SLA date.
+- Description: Verifies that severity deviations are governed. Each item is one open finding whose Vipr severity differs from the scanner rating or the CVSS band, evaluated on whether a remediation owner and an SLA date are recorded.
 - Note: An empty population passes: there is nothing to govern. The scanner comparison needs SCANNER_TOOL.
 
 Filtering criteria, Inclusion:
@@ -332,7 +332,7 @@ Condition:
 
 - Controls: DCF-18 Vulnerability Scans; DCF-456 Vulnerabilities Identified and Resolved
 - Editor: Builder
-- Description: The source tables are within the allowed age, no source row was rejected, and every open finding has a Vipr severity. The run summary counts how the daily load, the bulk table and the host list reconcile.
+- Description: Verifies that the source data is current and consistent. Each item is one open finding, evaluated on whether it carries a Vipr severity. The run also evaluates the age of the source tables and the count of rejected source rows.
 - Note: Only this test checks freshness and the sync: it also fails when its record is older than 2 days. The others skip records older than 2 days, so a stopped sync leaves them with no results. Reconciliation gaps between tables are counted in the run summary and are not listed as findings.
 
 Filtering criteria, Inclusion:
@@ -350,5 +350,54 @@ Condition:
 {"all":[
   {"fact":"compliant","operator":"equal","value":true},
   {"fact":"generatedAt","operator":"withinLastDays","value":2}
+]}
+```
+
+### 10. Vipr Evidence - Open findings reconcile between the bulk table and daily load
+
+- Controls: DCF-18 Vulnerability Scans; DCF-456 Vulnerabilities Identified and Resolved
+- Editor: Builder
+- Description: Verifies that open findings reconcile between the bulk findings table and the daily load. Each item is one open finding, evaluated on its presence in both sources.
+- Note: Needs the daily load: without it every finding is undetermined and the test fails.
+
+Filtering criteria, Inclusion:
+
+```json
+{"all":[
+  {"fact":"assertionId","operator":"equal","value":"findings-reconciled"},
+  {"fact":"recordKind","operator":"notEqual","value":"vacant"},
+  {"fact":"generatedAt","operator":"withinLastDays","value":2}
+]}
+```
+
+Condition:
+
+```json
+{"all":[
+  {"fact":"compliant","operator":"equal","value":true}
+]}
+```
+
+### 11. Vipr Evidence - Open findings are matched to a host
+
+- Controls: DCF-20 Name to confirm in tenant; DCF-23 Security Issues are Prioritized; DCF-16 Name to confirm in tenant
+- Editor: Builder
+- Description: Verifies that open findings in scope are matched to hosts. Each item is one open finding, evaluated on whether it resolves to a host record.
+
+Filtering criteria, Inclusion:
+
+```json
+{"all":[
+  {"fact":"assertionId","operator":"equal","value":"findings-matched-to-assets"},
+  {"fact":"recordKind","operator":"notEqual","value":"vacant"},
+  {"fact":"generatedAt","operator":"withinLastDays","value":2}
+]}
+```
+
+Condition:
+
+```json
+{"all":[
+  {"fact":"compliant","operator":"equal","value":true}
 ]}
 ```
